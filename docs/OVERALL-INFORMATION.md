@@ -1066,7 +1066,7 @@ Record actual results.
 
 |Model|Hardware|Response time|Cost|Quality|
 |---|---|---|---|---|
-|Qwen3-Embedding-0.6B (512-dim)|CPU|To measure|To measure|To evaluate|
+|Qwen3-Embedding-0.6B (512-dim)|CPU (2 cores, 4096 MiB)|First call: 1543.3 ms; warm query: 354.22 ms; warm 3-doc batch: 255.85 ms|To record from dashboard|Passed (cosine: 0.6140 related / 0.4193 partial / 0.0419 unrelated)|
 |Qwen3.5-9B (Text mode)|L4 GPU (FP8/INT8)|To measure|To measure|To evaluate|
 |Qwen3.5-9B (Vision mode)|L4 GPU (FP8/INT8)|To measure|To measure|To evaluate|
 

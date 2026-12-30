@@ -1,1 +1,3 @@
-# TODO phase 1 — List local dependencies for working with Modal.
+# Local CLI dependencies for working with Modal (no local ML libraries needed).
+modal>=1.0.0
+httpx>=0.27.0
