@@ -1067,8 +1067,8 @@ Record actual results.
 |Model|Hardware|Response time|Cost|Quality|
 |---|---|---|---|---|
 |Qwen3-Embedding-0.6B (512-dim)|CPU (2 cores, 4096 MiB)|First call: 1543.3 ms; warm query: 354.22 ms; warm 3-doc batch: 255.85 ms|To record from dashboard|Passed (cosine: 0.6140 related / 0.4193 partial / 0.0419 unrelated)|
-|Qwen3.5-9B (Text mode)|L4 GPU (FP8/INT8)|To measure|To measure|To evaluate|
-|Qwen3.5-9B (Vision mode)|L4 GPU (FP8/INT8)|To measure|To measure|To evaluate|
+|Qwen3.5-9B (Text mode)|L4 / L40S GPU (FP8-dynamic, vLLM 0.36.0)|Cold total: 201.98s (init 127.80s); gen: 2.70s / 115 tok (~42.6 tok/s)|To record from dashboard|Passed (TCP 3-way handshake; thinking OFF verified: 0 reasoning tokens; 15.55 GiB total VRAM)|
+|Qwen3.5-9B (Vision mode)|L4 / L40S GPU (FP8-dynamic, vLLM 0.36.0)|Client round-trip: 167.74s (check warm exec in logs); 400 tok generated|To record from dashboard|Passed (RPC diagram: accurate labels, arrows & uncertainty notes; use max_tokens 1024–1500 to avoid truncation)|
 
 **Completion criteria:** You can send authenticated requests to both Modal services and receive valid 512-dim embeddings plus accurate text and diagram responses within acceptable cost and time.
 

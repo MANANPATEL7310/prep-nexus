@@ -1,14 +1,14 @@
 """Authenticated OpenAI-compatible vLLM server for Qwen3.5-9B (text + vision).
 
 Model: RedHatAI/Qwen3.5-9B-FP8-dynamic (~14 GB on disk, native multimodal)
-GPU:   NVIDIA L4 (24 GB VRAM)
+GPU:   NVIDIA L4 (24 GB VRAM) with fallback to L40S (48 GB, native FP8)
 Auth:  Modal Proxy Auth (`requires_proxy_auth=True`)
        Callers must send `Modal-Key` and `Modal-Secret` headers.
 
 All runtime limits are configurable via environment variables; defaults match
 the agreed Phase 1B testing configuration:
 - max_model_len = 16384
-- min_containers = 0, max_containers = 1, scaledown_window = 60s
+- min_containers = 0, max_containers = 1, scaledown_window = 360s (6 min)
 - thinking OFF by default (opt-in per request with
   `"chat_template_kwargs": {"enable_thinking": true}`)
 - horizontal scaling under heavy load: increase `MULTIMODAL_MAX_CONTAINERS`
@@ -32,10 +32,12 @@ from modal_services.volumes import (
 )
 
 # Configurable Phase 1B runtime settings.
-GPU_TYPE = os.getenv("MULTIMODAL_GPU", "L4")
+# Accepts a single GPU ("L4") or comma-separated fallback list ("L4,L40S").
+_gpu_env = [g.strip() for g in os.getenv("MULTIMODAL_GPU", "L4,L40S").split(",") if g.strip()]
+GPU_TYPES: str | list[str] = _gpu_env[0] if len(_gpu_env) == 1 else _gpu_env
 MIN_CONTAINERS = int(os.getenv("MULTIMODAL_MIN_CONTAINERS", "0"))
 MAX_CONTAINERS = int(os.getenv("MULTIMODAL_MAX_CONTAINERS", "1"))
-SCALEDOWN_WINDOW = int(os.getenv("MULTIMODAL_SCALEDOWN_WINDOW", "60"))
+SCALEDOWN_WINDOW = int(os.getenv("MULTIMODAL_SCALEDOWN_WINDOW", "360"))
 MAX_MODEL_LEN = int(os.getenv("MULTIMODAL_MAX_MODEL_LEN", "16384"))
 GPU_MEMORY_UTILIZATION = float(os.getenv("MULTIMODAL_GPU_MEM_UTIL", "0.90"))
 MAX_CONCURRENT_REQUESTS = int(os.getenv("MULTIMODAL_MAX_CONCURRENT_REQUESTS", "4"))
@@ -51,7 +53,7 @@ multimodal_app = modal.App("prepnexus-multimodal")
 
 @multimodal_app.cls(
     image=vllm_gpu_image,
-    gpu=GPU_TYPE,
+    gpu=GPU_TYPES,
     volumes={
         MODEL_VOLUME_MOUNT_PATH: model_volume,
         VLLM_CACHE_MOUNT_PATH: vllm_cache_volume,
