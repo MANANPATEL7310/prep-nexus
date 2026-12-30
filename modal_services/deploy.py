@@ -1,7 +1,7 @@
-"""Deployment entrypoint registering only ready Modal services.
+"""Deployment entrypoint registering ready Modal services.
 
-Phase 1: Embedding service ONLY (Qwen/Qwen3-Embedding-0.6B, CPU, 512-dim).
-Qwen/Qwen3.5-9B will be registered here only after embedding tests pass.
+Phase 1A: Embedding service (Qwen/Qwen3-Embedding-0.6B, CPU, 512-dim).
+Phase 1B: Unified multimodal service (RedHatAI/Qwen3.5-9B-FP8-dynamic, L4 GPU, vLLM).
 
 Deploy from the PrepNexus project root:
     modal deploy -m modal_services.deploy
@@ -10,6 +10,8 @@ Deploy from the PrepNexus project root:
 import modal
 
 from modal_services.inference.embedding_api import embedding_app
+from modal_services.inference.text_api import multimodal_app
 
 app = modal.App("prepnexus-models")
 app.include(embedding_app)
+app.include(multimodal_app)
