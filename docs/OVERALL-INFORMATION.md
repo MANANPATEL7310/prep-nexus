@@ -354,33 +354,32 @@ primary application outputs.
 
 ### Modal — Primary AI Infrastructure
 
-Deploy pretrained Hugging Face models through Modal.
+Deploy pretrained Hugging Face models through Modal using a **two-model architecture** (chosen for consistent quality, lower cold-start/idle overhead, and cleaner horizontal scaling):
 
-Initial model candidates:
+Finalized models:
 
-1. Qwen/Qwen3-8B
-   - Main text generation.
-   - Study material generation.
-   - Topic understanding.
-   - Question generation.
-   - Structured content generation.
-   - Diagram code generation.
+1. `Qwen/Qwen3.5-9B` (L4 GPU, FP8/INT8, native multimodal)
+   - Main text generation & study material generation.
+   - Topic understanding & question generation.
+   - Structured content & diagram code generation.
+   - Image understanding, technical diagram interpretation, slide understanding, and visual document analysis.
+   - Hybrid linear attention (Gated DeltaNet) with 262K native context and 201 languages.
+   - Use `enable_thinking=false` by default for structured extraction/formatting to control token count and GPU cost; enable selectively for hard reasoning/numerical tasks.
 
-2. Qwen/Qwen3-VL-4B-Instruct
-   - Image understanding.
-   - Technical diagram interpretation.
-   - Slide understanding.
-   - Visual document analysis.
+2. `Qwen/Qwen3-Embedding-0.6B` (CPU, **512-dim** Matryoshka, L2-normalized)
+   - Document embeddings & question embeddings.
+   - Semantic retrieval, topic similarity, and previous-question similarity.
+   - 32K context window, 100+ languages and code support.
+   - Truncated from native 1024 dimensions to **512 dimensions** for compact `pgvector` storage; use short retrieval task instructions on queries only (not on documents).
 
-3. BAAI/bge-small-en-v1.5
-   - Document embeddings.
-   - Question embeddings.
-   - Semantic retrieval.
-   - Topic similarity.
-   - Previous-question similarity.
+#### Horizontal Scaling Strategy (Heavy Workload)
 
-Use Modal GPU resources for computationally expensive models
-and CPU resources for suitable lightweight operations.
+- Under heavy load, scale **`Qwen/Qwen3.5-9B` horizontally** via multiple Modal container replicas and continuous batching (vLLM/SGLang).
+- Do **not** fall back to separate older/smaller models (`Qwen3-8B` + `Qwen3-VL-4B-Instruct`), which fragments GPU concurrency, degrades quality during peak exam usage, and multiplies cold-start/maintenance overhead.
+- If heavy batch ingestion competes with interactive requests, isolate **job queues** (background vs. interactive) — or run two Modal deployments of the **same** `Qwen3.5-9B` model — rather than downgrading models.
+- Offload lightweight interactive chat/classification to Groq to protect Modal GPU credits.
+
+Use Modal GPU resources for `Qwen/Qwen3.5-9B` and CPU resources for `Qwen/Qwen3-Embedding-0.6B` and suitable lightweight operations.
 
 Cache model weights using Modal Volumes.
 
@@ -480,10 +479,10 @@ Do not hardcode provider-specific logic throughout the application.
 
 ### Infrastructure
 
-- Cloudflare Pages for frontend hosting.
-- Modal CPU for FastAPI and document processing.
-- Modal GPU for AI inference.
-- Modal background functions for long-running jobs.
+- Vercel for frontend hosting.
+- Render for FastAPI backend and worker hosting (with Modal CPU background functions as an optional escape hatch for heavy document-processing jobs).
+- Modal GPU (L4, horizontally scaled) for `Qwen/Qwen3.5-9B` multimodal inference.
+- Modal CPU for `Qwen/Qwen3-Embedding-0.6B` (512-dim) inference.
 - Modal Volumes for model weights.
 - Supabase Auth for authentication.
 - Supabase PostgreSQL for structured application data.
@@ -527,8 +526,10 @@ Store embeddings associated with:
 - Diagram descriptions.
 - Generated study material.
 
-Use the same compatible embedding configuration for indexed
-content and retrieval queries.
+Use **512-dimensional** vectors produced by `Qwen/Qwen3-Embedding-0.6B`
+(Matryoshka-truncated from 1024 and L2-normalized) and keep the exact
+same embedding configuration (including query instruction prefix for
+queries only) for indexed content and retrieval queries.
 
 ### Cloudflare R2
 
@@ -682,13 +683,11 @@ flowchart TD
     F --> H[Groq]
     F --> I[NVIDIA]
 
-    G --> G1[Text Model]
-    G --> G2[Vision Model]
-    G --> G3[Embedding Model]
+    G --> G1[Multimodal Model<br/>Qwen3.5-9B<br/>Text + Vision]
+    G --> G2[Embedding Model<br/>Qwen3-Embedding-0.6B<br/>512-dim]
 
     G1 --> J[Modal Volume]
     G2 --> J
-    G3 --> J
     
 ```
 
@@ -704,15 +703,15 @@ flowchart TD
 |Identify complex diagram regions|Layout analysis, OpenCV, Vision model|Sometimes|
 |Improve image quality|OpenCV|❌|
 |Extract text from scanned images|Tesseract / PaddleOCR|OCR|
-|Understand diagrams|Qwen3-VL-4B-Instruct|✅|
-|Understand image relationships with text|Python rules + Vision model|Sometimes|
+|Understand diagrams|Qwen3.5-9B (vision mode)|✅|
+|Understand image relationships with text|Python rules + Qwen3.5-9B (vision mode)|Sometimes|
 |Store images in Cloudflare R2|Boto3|❌|
 |Normalize document structure|Python, Pydantic|❌|
-|Understand and organize topics|Text LLM|✅|
-|Generate embeddings|BGE-Small-EN-v1.5|✅|
-|Generate study material|Qwen3-8B|✅|
-|Decide whether a diagram is required|Qwen3-8B|✅|
-|Generate diagram instructions|Qwen3-8B|✅|
+|Understand and organize topics|Qwen3.5-9B (text mode)|✅|
+|Generate embeddings|Qwen3-Embedding-0.6B (512-dim)|✅|
+|Generate study material|Qwen3.5-9B (text mode)|✅|
+|Decide whether a diagram is required|Qwen3.5-9B (text mode)|✅|
+|Generate diagram instructions|Qwen3.5-9B (text mode)|✅|
 |Draw technical diagrams|Mermaid, Graphviz|❌|
 |Generate mathematical graphs|Matplotlib|❌|
 |Generate original illustrative images|Image generation model|✅|
@@ -726,7 +725,7 @@ flowchart TD
     A[Student Request] --> B[FastAPI Backend]
     B --> C[Python Pipeline Orchestrator]
 
-    C <--> D[Central Reasoning LLM<br/>Qwen3-8B]
+    C <--> D[Unified Multimodal LLM<br/>Qwen3.5-9B<br/>Text + Vision]
 
     C --> E[Document Intelligence]
     C --> F[Knowledge Processing]
@@ -818,14 +817,14 @@ examprep-ai/
 │
 ├── modal_services/
 │   ├── downloads/
-│   │   ├── download_text.py
-│   │   ├── download_vision.py
-│   │   └── download_embedding.py
+│   │   ├── download_embedding.py   # Qwen/Qwen3-Embedding-0.6B
+│   │   ├── download_text.py        # Qwen/Qwen3.5-9B (unified text + vision)
+│   │   └── download_vision.py      # optional/deferred
 │   │
 │   ├── inference/
-│   │   ├── text_api.py
-│   │   ├── vision_api.py
-│   │   └── embedding_api.py
+│   │   ├── embedding_api.py        # CPU, 512-dim L2-normalized
+│   │   ├── text_api.py             # L4 GPU, Qwen3.5-9B (text + vision, autoscaled)
+│   │   └── vision_api.py           # optional/deferred
 │   │
 │   ├── images.py
 │   ├── volumes.py
@@ -989,12 +988,12 @@ modal deploy deploy.py
 For initial model downloading, our scripts can be designed to run using:
 
 ```
-modal run downloads/download_text.py
-
-modal run downloads/download_vision.py
-
 modal run downloads/download_embedding.py
+
+modal run downloads/download_text.py
 ```
+
+(`downloads/download_vision.py` is deferred/optional while `Qwen/Qwen3.5-9B` serves both text and vision.)
 
 `modal run` creates a temporary execution, whereas `modal deploy` creates a persistent deployment. [Modal Docs](https://modal.com/docs/guide/apps?utm_source=chatgpt.com)
 
@@ -1053,27 +1052,27 @@ Work exclusively inside `modal_services/`.
 1. Configure Modal authentication.
 2. Configure workspace usage and spending limits.
 3. Create a persistent model Volume.
-4. Deploy the embedding model first.
-5. Test embedding generation.
-6. Deploy the text generation model.
-7. Test study material generation.
-8. Deploy the vision model.
-9. Test diagram understanding.
-10. Measure execution time and cost.
+4. Deploy the embedding model (`Qwen/Qwen3-Embedding-0.6B`, CPU, 512-dim) first.
+5. Test embedding generation and shape/normalization (`check_embedding.py`).
+6. Deploy the unified multimodal model (`Qwen/Qwen3.5-9B`, L4 GPU, FP8/INT8, horizontal autoscaling).
+7. Test study material generation (text mode, with `enable_thinking=false` default).
+8. Test diagram and scanned-page understanding (vision mode on the same `Qwen/Qwen3.5-9B` endpoint).
+9. Test concurrent requests / horizontal replica scaling behavior.
+10. Measure cold-start time, warm latency, and cost.
 
-Use this order because the embedding model is the smallest and can validate the deployment workflow before spending GPU credits.
+Use this order because the CPU embedding model is the smallest and validates the deployment workflow before spending GPU credits.
 
 Record actual results.
 
-|Model|Response time|Cost|Quality|
-|---|---|---|---|
-|BGE Small|To measure|To measure|To evaluate|
-|Qwen3-8B|To measure|To measure|To evaluate|
-|Qwen3-VL-4B|To measure|To measure|To evaluate|
+|Model|Hardware|Response time|Cost|Quality|
+|---|---|---|---|---|
+|Qwen3-Embedding-0.6B (512-dim)|CPU|To measure|To measure|To evaluate|
+|Qwen3.5-9B (Text mode)|L4 GPU (FP8/INT8)|To measure|To measure|To evaluate|
+|Qwen3.5-9B (Vision mode)|L4 GPU (FP8/INT8)|To measure|To measure|To evaluate|
 
-**Completion criteria:** You can send authenticated requests and receive model responses within acceptable cost and time.
+**Completion criteria:** You can send authenticated requests to both Modal services and receive valid 512-dim embeddings plus accurate text and diagram responses within acceptable cost and time.
 
-Do not assume that all three models will run comfortably within the monthly free credits until benchmarking is complete.
+Do not assume that sustained GPU usage will stay comfortably within the monthly free credits until benchmarking is complete.
 
 ---
 

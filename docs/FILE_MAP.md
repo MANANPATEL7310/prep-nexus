@@ -5,9 +5,10 @@ Start with phase 1. Every path is relative to PrepNexus. The ZIP contains the fi
 ## Start with a single embedding
 
 1. Read modal_services/README.md and docs/API_CONTRACTS.md.
-2. Run python3 modal_services/check_embedding.py from the project root. This checks the response format locally with synthetic data.
-3. Implement volumes.py and images.py, then downloads/download_embedding.py, inference/embedding_api.py and deploy.py under modal_services.
+2. Confirm modal_services/check_embedding.py checks **512-dim** output and run python3 modal_services/check_embedding.py from the project root with synthetic data.
+3. Implement volumes.py and images.py, then downloads/download_embedding.py, inference/embedding_api.py and deploy.py under modal_services for `Qwen/Qwen3-Embedding-0.6B` (512-dim).
 4. After deployment, save one actual response as response.json locally. Run python3 modal_services/check_embedding.py response.json and record the result in docs/DEVELOPMENT_PROGRESS.md. This checks shape and numeric values only.
+5. Next, implement `downloads/download_text.py` and `inference/text_api.py` for the unified multimodal `Qwen/Qwen3.5-9B` model (L4 GPU, FP8/INT8, horizontal autoscaling).
 
 ## Where to make changes
 
@@ -24,7 +25,7 @@ Start with phase 1. Every path is relative to PrepNexus. The ZIP contains the fi
 ## Development roadmap
 
 - [ ] **Phase 0** — Review scope and contracts.
-- [ ] **Phase 1** — Verify the three model endpoints, starting with BGE.
+- [ ] **Phase 1** — Verify the two Modal model endpoints (`Qwen3-Embedding-0.6B` 512-dim CPU, then `Qwen3.5-9B` multimodal GPU with horizontal scaling).
 - [ ] **Phase 2** — Produce Document IR from local samples.
 - [ ] **Phase 3** — Verify user and workspace isolation.
 - [ ] **Phase 4** — Upload private files with quota checks.
@@ -79,17 +80,17 @@ Optional files can wait until a concrete use case arises.
 
 | File | Phase | Responsibility |
 |---|---|---|
-| `download_embedding.py` | 1 | Cache BAAI/bge-small-en-v1.5 by revision. |
-| `download_text.py` | 1 | Cache Qwen/Qwen3-8B when embedding tests pass. |
-| `download_vision.py` | 1 | Cache Qwen/Qwen3-VL-4B-Instruct for the final model test. |
+| `download_embedding.py` | 1 | Cache `Qwen/Qwen3-Embedding-0.6B` by revision. |
+| `download_text.py` | 1 | Cache unified multimodal `Qwen/Qwen3.5-9B` by revision when embedding tests pass. |
+| `download_vision.py` | opt | Deferred/optional; unused while `Qwen/Qwen3.5-9B` handles both text and vision. |
 
 ### modal_services/inference/
 
 | File | Phase | Responsibility |
 |---|---|---|
-| `embedding_api.py` | 1 | Serve authenticated batches of texts as 384-value vectors. |
-| `text_api.py` | 1 | Load Qwen and generate text within token limits. |
-| `vision_api.py` | 1 | Analyze images and return labels, relationships and descriptions. |
+| `embedding_api.py` | 1 | Serve authenticated batches of texts as **512-value** L2-normalized vectors (`Qwen/Qwen3-Embedding-0.6B`, CPU). |
+| `text_api.py` | 1 | Serve unified multimodal `Qwen/Qwen3.5-9B` (text + vision/diagram requests, L4 GPU, FP8/INT8, horizontal autoscaling). |
+| `vision_api.py` | opt | Deferred/optional; only deploy separately if isolation requires a second `Qwen3.5-9B` replica pool or a benchmarked specialist model. |
 
 ### backend/
 
@@ -200,9 +201,9 @@ Optional files can wait until a concrete use case arises.
 
 | File | Phase | Responsibility |
 |---|---|---|
-| `embedding_client.py` | 5 | Send text batches to the deployed embedding API. |
-| `text_client.py` | 5 | Send prompts to the deployed text API. |
-| `vision_client.py` | 5 | Send selected images to the deployed vision API. |
+| `embedding_client.py` | 5 | Send text batches to the deployed `Qwen3-Embedding-0.6B` (512-dim) API. |
+| `text_client.py` | 5 | Send text prompts to the deployed `Qwen3.5-9B` multimodal API. |
+| `vision_client.py` | 5 | Send selected images to the same `Qwen3.5-9B` multimodal API (configurable URL if ever split later). |
 
 ### backend/app/providers/groq/
 
