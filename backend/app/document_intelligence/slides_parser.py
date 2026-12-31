@@ -28,7 +28,7 @@ def _shape_bbox(shape, slide_width: float, slide_height: float):
     top = getattr(shape, "top", None)
     width = getattr(shape, "width", None)
     height = getattr(shape, "height", None)
-    if None in (left, top, width, height):
+    if left is None or top is None or width is None or height is None:
         return None
     return normalize_bbox(
         float(left),
