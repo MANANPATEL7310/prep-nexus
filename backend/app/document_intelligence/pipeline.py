@@ -1,1 +1,76 @@
-"""TODO phase 2 — Convert one input into validated Document IR without database writes."""
+"""Single-document Phase 2 pipeline: file -> normalized, validated Document IR."""
+
+import hashlib
+from pathlib import Path
+
+from backend.app.document_intelligence.normalize import normalize_document
+from backend.app.document_intelligence.text_parser import parse_text_file
+from backend.app.document_intelligence.validation import (
+    ValidationReport,
+    validate_document_ir,
+)
+from backend.app.schemas.document_ir import DocumentIR, DocumentRole
+from backend.app.utils.file_types import choose_parser, detect_file_type
+
+DEFAULT_OUTPUT_DIR = Path("local_data")
+
+_PARSER_STEP_HINT: dict[str, str] = {
+    "pdf": "Step 2.3 (digital PDF parser)",
+    "pptx": "Step 2.4 (PPTX slide parser)",
+    "image": "Step 2.5 (image preprocessing & OCR)",
+    "docx": "Step 2.6 (DOCX parser)",
+    "ppt": "Step 2.6 (legacy PPT converter)",
+}
+
+
+def compute_sha256(file_path: Path) -> str:
+    digest = hashlib.sha256()
+    with file_path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def process_document(
+    file_path: str | Path,
+    *,
+    role: DocumentRole = "faculty_material",
+    document_id: str | None = None,
+    output_dir: str | Path | None = None,
+    save_output: bool = False,
+) -> tuple[DocumentIR, ValidationReport]:
+    """Convert one local file into validated Document IR without DB or AI calls."""
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Input file not found: {path}")
+
+    file_type = detect_file_type(path)
+    parser_kind = choose_parser(file_type)
+    sha256 = compute_sha256(path)
+    doc_id = document_id or f"doc_{sha256[:12]}"
+
+    if parser_kind == "text":
+        raw_doc = parse_text_file(
+            path,
+            document_id=doc_id,
+            file_type=file_type,
+            role=role,
+            sha256=sha256,
+        )
+    else:
+        hint = _PARSER_STEP_HINT.get(parser_kind, "a later Phase 2 step")
+        raise NotImplementedError(
+            f"Parser '{parser_kind}' for '{file_type}' files is scheduled for {hint}."
+        )
+
+    doc_ir = normalize_document(raw_doc)
+    report = validate_document_ir(doc_ir)
+
+    if save_output:
+        base_out = Path(output_dir) if output_dir is not None else DEFAULT_OUTPUT_DIR
+        ir_dir = base_out / "ir"
+        ir_dir.mkdir(parents=True, exist_ok=True)
+        out_path = ir_dir / f"{doc_ir.document_id}.json"
+        out_path.write_text(doc_ir.model_dump_json(indent=2), encoding="utf-8")
+
+    return doc_ir, report

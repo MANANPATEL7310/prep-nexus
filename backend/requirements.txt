@@ -4,6 +4,9 @@
 pydantic>=2.0.0
 pytest>=8.0.0
 
+# Step 2.2 — TXT & Markdown parsing
+markdown-it-py>=3.0.0
+
 # Upcoming steps (added when each parser is implemented):
 # Step 2.3 — Digital PDF: pymupdf, pdfplumber
 # Step 2.4 — PPTX slides: python-pptx
