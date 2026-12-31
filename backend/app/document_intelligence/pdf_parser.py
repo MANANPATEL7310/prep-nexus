@@ -5,6 +5,7 @@ import statistics
 from pathlib import Path
 
 from backend.app.document_intelligence.normalize import RawBlock, RawDocument, RawPage
+from backend.app.document_intelligence.ocr import extract_ocr_blocks
 from backend.app.document_intelligence.visuals import (
     AssetStore,
     bbox_overlap_ratio,
@@ -127,6 +128,7 @@ def parse_pdf_file(
     sha256: str | None = None,
     output_dir: Path | None = None,
     save_assets: bool = False,
+    enable_ocr: bool = True,
 ) -> RawDocument:
     """Extract text blocks, bounding boxes, tables, and filtered images from a PDF."""
     import pdfplumber
@@ -300,13 +302,21 @@ def parse_pdf_file(
                         code="scanned_page_detected",
                         message=(
                             f"Page {page_number} appears scanned "
-                            f"(text_chars={total_text_chars}, image_area={max_image_area_ratio:.2f}); "
-                            "OCR runs in Step 2.5."
+                            f"(text_chars={total_text_chars}, image_area={max_image_area_ratio:.2f})."
                         ),
                         severity="warning",
                         page_number=page_number,
                     )
                 )
+                if enable_ocr:
+                    pix = page.get_pixmap(dpi=200, alpha=False)
+                    ocr_blocks, ocr_warnings = extract_ocr_blocks(
+                        pix.tobytes("png"),
+                        page_number=page_number,
+                        preprocess=True,
+                    )
+                    blocks.extend(ocr_blocks)
+                    page_warnings.extend(ocr_warnings)
 
             pages.append(
                 RawPage(

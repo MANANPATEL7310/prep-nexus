@@ -14,6 +14,10 @@ pdfplumber>=0.11.0
 # Step 2.4 — PPTX slide parsing
 python-pptx>=1.0.0
 
+# Step 2.5 — Images & OCR (requires system `tesseract` binary)
+pillow>=10.0.0
+opencv-python-headless>=4.10.0
+pytesseract>=0.3.13
+
 # Upcoming steps (added when each parser is implemented):
-# Step 2.5 — Images & OCR: pillow, opencv-python-headless, pytesseract
 # Step 2.6 — DOCX: python-docx

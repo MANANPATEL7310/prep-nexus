@@ -336,6 +336,107 @@ def test_pptx_parser_extracts_slides_tables_images_notes_and_links(tmp_path: Pat
     assert "illustrates" in rel_types
 
 
+def _make_text_page_png(lines: list[str], width: int = 1200, height: int = 600) -> bytes:
+    """Render clean high-contrast text onto a white PNG for real OCR tests."""
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (width, height), color=(255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    font = None
+    for candidate in (
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ):
+        if Path(candidate).exists():
+            font = ImageFont.truetype(candidate, 40)
+            break
+    if font is None:
+        font = ImageFont.load_default()
+
+    y = 60
+    for line in lines:
+        draw.text((60, y), line, fill=(0, 0, 0), font=font)
+        y += 80
+
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_image_ocr_extracts_text_and_preserves_asset(tmp_path: Path) -> None:
+    from backend.app.document_intelligence.ocr import is_tesseract_available
+
+    if not is_tesseract_available():
+        pytest.skip("tesseract binary not installed")
+
+    img_path = tmp_path / "exam_page.png"
+    img_path.write_bytes(
+        _make_text_page_png(
+            [
+                "Unit 4: Deadlocks",
+                "Mutual exclusion holds resources.",
+            ]
+        )
+    )
+
+    out_dir = tmp_path / "img_out"
+    doc_ir, report = process_document(
+        img_path,
+        role="past_paper",
+        document_id="doc_img_1",
+        output_dir=out_dir,
+        save_output=True,
+    )
+
+    assert report.is_valid
+    assert doc_ir.file_type == "png"
+    assert doc_ir.role == "past_paper"
+    assert doc_ir.pages[0].is_scanned is True
+    assert len(doc_ir.assets) == 1
+    assert Path(doc_ir.assets[0].local_path).exists()
+
+    ocr_text = " ".join(
+        e.text or ""
+        for e in doc_ir.pages[0].elements
+        if e.extraction_method == "ocr_tesseract" and e.text
+    ).lower()
+    assert "deadlock" in ocr_text
+    assert "mutual exclusion" in ocr_text
+
+
+def test_scanned_pdf_runs_real_ocr_on_image_only_page(tmp_path: Path) -> None:
+    import pymupdf
+
+    from backend.app.document_intelligence.ocr import is_tesseract_available
+
+    if not is_tesseract_available():
+        pytest.skip("tesseract binary not installed")
+
+    scan_pdf = tmp_path / "scanned_real.pdf"
+    page_png = _make_text_page_png(["TCP Three Way Handshake", "SYN SYN-ACK ACK"], 1200, 900)
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_image(pymupdf.Rect(20, 60, 575, 500), stream=page_png)
+    doc.save(str(scan_pdf))
+    doc.close()
+
+    doc_ir, report = process_document(scan_pdf, document_id="doc_scan_ocr")
+    assert report.is_valid
+    assert doc_ir.pages[0].is_scanned is True
+    assert any(w.code == "scanned_page_detected" for w in doc_ir.pages[0].warnings)
+
+    ocr_text = " ".join(
+        e.text or ""
+        for e in doc_ir.pages[0].elements
+        if e.extraction_method == "ocr_tesseract" and e.text
+    ).lower()
+    assert "tcp" in ocr_text
+    assert "handshake" in ocr_text
+
+
 def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
     assert detect_file_type("notes.MARKDOWN") == "md"
     assert detect_file_type("scan.JPEG") == "jpg"
@@ -345,7 +446,7 @@ def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
     with pytest.raises(UnsupportedFileTypeError):
         process_document(unknown)
 
-    img_stub = tmp_path / "scan.png"
-    img_stub.write_bytes(_make_png_bytes(10, 10, (255, 255, 255)))
-    with pytest.raises(NotImplementedError, match="Step 2.5"):
-        process_document(img_stub)
+    docx_stub = tmp_path / "notes.docx"
+    docx_stub.write_bytes(b"PK\x03\x04")
+    with pytest.raises(NotImplementedError, match="Step 2.6"):
+        process_document(docx_stub)
