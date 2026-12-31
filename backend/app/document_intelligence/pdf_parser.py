@@ -34,7 +34,10 @@ TABLE_OVERLAP_THRESHOLD = 0.50
 def _estimate_median_font_size(pdf_doc) -> float:
     sizes: list[float] = []
     for page in pdf_doc:
-        for block in page.get_text("dict").get("blocks", []):
+        page_dict = page.get_text("dict")
+        if not isinstance(page_dict, dict):
+            continue
+        for block in page_dict.get("blocks", []):
             if block.get("type") != 0:
                 continue
             for line in block.get("lines", []):
@@ -163,8 +166,9 @@ def parse_pdf_file(
             # 2. Text blocks via PyMuPDF.
             page_dict = page.get_text("dict")
             total_text_chars = 0
+            raw_blocks = page_dict.get("blocks", []) if isinstance(page_dict, dict) else []
 
-            for b in page_dict.get("blocks", []):
+            for b in raw_blocks:
                 if b.get("type") != 0:
                     continue
                 bbox = normalize_bbox(
