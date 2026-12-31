@@ -39,9 +39,17 @@ Two Modal models:
   - **Key engineering rule:** Use `max_tokens=1024–1500` for full diagram analysis in Phase 6 (`vision_analysis.py`).
 - **Cost:** To record from Modal billing dashboard after usage settles
 
+## Completed & Verified — Phase 2: Document Intelligence (2026-12-31, branch `feat/phase-2-document-intelligence`)
+- **Step 2.1 (`3570cb2`):** Document IR v1.0 spec (`docs/DOCUMENT_IR.md`), Pydantic v2 schemas (`backend/app/schemas/document_ir.py`), normalized `[0.0, 1.0]` bounding boxes, integrity validator (`validation.py`).
+- **Step 2.2 (`3e563f1`):** File type routing (`file_types.py`), normalizer with cross-page heading hierarchy (`normalize.py`), `TXT` & `Markdown` (`markdown-it-py 4.4.0`) parser (`text_parser.py`), single-document pipeline (`pipeline.py`), CLI inspector (`backend/scripts/inspect_document.py`).
+- **Step 2.3 (`ffdcf7a`):** `visuals.py` (`AssetStore` min `64×64 px` + SHA-256 dedup + PDF region crop), rule-based `relationships.py` (`caption_of`, `references`, `explains`, `continues`, `illustrates`), digital PDF parser (`pymupdf 2.3` + `pdfplumber 0.11.11`, overlap suppression, scanned-page detection).
+- **Step 2.4 (`ef882b3`):** PPTX slide parser (`python-pptx 1.0.2`) preserving slide numbers, headings, bullets, captions, tables, images, speaker notes, and grouped/connector diagram warnings.
+- **Step 2.5 (`5d87110`):** OpenCV image preprocessing (`image_preprocessor.py`: EXIF, grayscale, upscaling, deskew, CLAHE), Tesseract OCR (`ocr.py`, verified with `tesseract 5.5.6`), image parser preserving original assets, automatic OCR on scanned PDF pages.
+- **Step 2.6:** DOCX parser (`python-docx 1.2.0`, body-order paragraphs/tables/lists/captions/images) + LibreOffice converter (`office_converter.py`, verified with `LibreOffice 26.8.4.1`) for legacy `.ppt → .pptx` and automatic slide PNG rendering for grouped/multi-connector PPTX diagrams.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py -v` → **17/17 passed in `3.21s`** (including live Tesseract OCR and live LibreOffice rendering).
+
 ## Remaining / Next
-- Inspect last 40 log lines to separate cold-start vs actual warm execution time for Vision & Thinking ON
-- Record updated Modal credit delta after Phase 1B tests settle
-- Pin exact `MULTIMODAL_MODEL_REVISION` SHA (from `RESOLVED_REVISION.txt` / `download_text` summary)
-- Rotate the temporary proxy token used during initial testing if not yet rotated
-- **Next phase:** Phase 2 — Document Intelligence (local parsers → Document IR JSON)
+- Record updated Modal credit delta from Phase 1B & pin exact `MULTIMODAL_MODEL_REVISION` SHA (optional housekeeping)
+- Rotate temporary proxy token if not yet rotated
+- Optional: test `backend/scripts/inspect_document.py` on a real university PDF/PPTX/photo before merging `feat/phase-2-document-intelligence` into `main`
+- **Next phase:** Phase 3 — Backend Foundation (FastAPI, Supabase Auth/PostgreSQL, SQLAlchemy, Alembic migrations, workspace isolation)

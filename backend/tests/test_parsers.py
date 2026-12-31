@@ -440,16 +440,108 @@ def test_scanned_pdf_runs_real_ocr_on_image_only_page(tmp_path: Path) -> None:
     assert "handshake" in ocr_text
 
 
-def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
+def test_docx_parser_preserves_order_tables_images_and_links(tmp_path: Path) -> None:
+    from io import BytesIO
+
+    from docx import Document
+    from docx.shared import Inches
+
+    docx_path = tmp_path / "unit5_notes.docx"
+    doc = Document()
+    doc.add_heading("Distributed Consensus", level=1)
+    doc.add_paragraph("Overview of Raft and Paxos algorithms.")
+    doc.add_paragraph("Leader election guarantees safety.", style="List Bullet")
+
+    diagram_png = _make_png_bytes(160, 120, (70, 90, 210))
+    tiny_icon = _make_png_bytes(24, 24, (200, 30, 30))
+    doc.add_picture(BytesIO(diagram_png), width=Inches(3.0))
+    doc.add_paragraph("Fig. 1: Leader-follower replication diagram.")
+    doc.add_picture(BytesIO(tiny_icon), width=Inches(0.25))
+
+    tbl = doc.add_table(rows=2, cols=2)
+    tbl.cell(0, 0).text = "Role"
+    tbl.cell(0, 1).text = "Responsibility"
+    tbl.cell(1, 0).text = "Leader"
+    tbl.cell(1, 1).text = "Appends log entries"
+
+    doc.save(str(docx_path))
+
+    out_dir = tmp_path / "docx_out"
+    doc_ir, report = process_document(
+        docx_path,
+        role="faculty_material",
+        document_id="doc_docx_1",
+        output_dir=out_dir,
+        save_output=True,
+    )
+
+    assert report.is_valid
+    assert doc_ir.file_type == "docx"
+    assert len(doc_ir.assets) == 1
+    assert doc_ir.metadata["skipped_small_images"] == 1
+    assert Path(doc_ir.assets[0].local_path).exists()
+
+    elements = doc_ir.pages[0].elements
+    assert [e.type for e in elements] == [
+        "heading",
+        "paragraph",
+        "list_item",
+        "image",
+        "caption",
+        "table",
+    ]
+    assert elements[5].table is not None
+    assert elements[5].table.headers == ["Role", "Responsibility"]
+    assert elements[5].table.rows == [["Leader", "Appends log entries"]]
+
+    rel_types = {r.type for r in doc_ir.relationships}
+    assert "caption_of" in rel_types
+    assert "illustrates" in rel_types
+
+
+def test_pptx_native_diagram_renders_via_libreoffice(tmp_path: Path) -> None:
+    from pptx import Presentation
+    from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+    from pptx.util import Inches
+
+    from backend.app.document_intelligence.office_converter import find_libreoffice
+
+    if not find_libreoffice():
+        pytest.skip("LibreOffice not installed")
+
+    pptx_path = tmp_path / "diagram_slide.pptx"
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    assert slide.shapes.title is not None
+    slide.shapes.title.text = "Two-Phase Commit Flow"
+    slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1), Inches(2), Inches(2), Inches(1))
+    slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(5), Inches(2), Inches(2), Inches(1))
+    slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(3), Inches(2.5), Inches(5), Inches(2.5))
+    slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(5), Inches(2.7), Inches(3), Inches(2.7))
+    prs.save(str(pptx_path))
+
+    out_dir = tmp_path / "lo_out"
+    doc_ir, report = process_document(
+        pptx_path,
+        document_id="doc_pptx_diag",
+        output_dir=out_dir,
+        save_output=True,
+    )
+
+    assert report.is_valid
+    assert any(w.code == "native_shape_diagram_detected" for w in doc_ir.pages[0].warnings)
+    assert doc_ir.metadata["rendered_diagram_slides"] == 1
+    assert any(a.source == "rendered_slide" and Path(a.local_path).exists() for a in doc_ir.assets)
+    assert any(e.type == "diagram" for e in doc_ir.pages[0].elements)
+
+
+def test_file_type_detection_rejects_unknown_extensions(tmp_path: Path) -> None:
     assert detect_file_type("notes.MARKDOWN") == "md"
     assert detect_file_type("scan.JPEG") == "jpg"
+    assert detect_file_type("deck.PPT") == "ppt"
+    assert detect_file_type("doc.DOCX") == "docx"
 
     unknown = tmp_path / "archive.xyz"
     unknown.write_text("x", encoding="utf-8")
     with pytest.raises(UnsupportedFileTypeError):
         process_document(unknown)
-
-    docx_stub = tmp_path / "notes.docx"
-    docx_stub.write_bytes(b"PK\x03\x04")
-    with pytest.raises(NotImplementedError, match="Step 2.6"):
-        process_document(docx_stub)

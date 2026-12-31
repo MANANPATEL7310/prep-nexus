@@ -19,5 +19,5 @@ pillow>=10.0.0
 opencv-python-headless>=4.10.0
 pytesseract>=0.3.13
 
-# Upcoming steps (added when each parser is implemented):
-# Step 2.6 — DOCX: python-docx
+# Step 2.6 — DOCX parsing (legacy .ppt / slide rendering uses system LibreOffice `soffice`)
+python-docx>=1.1.0

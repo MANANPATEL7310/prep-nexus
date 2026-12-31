@@ -4,6 +4,11 @@ import re
 from pathlib import Path
 
 from backend.app.document_intelligence.normalize import RawBlock, RawDocument, RawPage
+from backend.app.document_intelligence.office_converter import (
+    LibreOfficeError,
+    find_libreoffice,
+    render_presentation_slides,
+)
 from backend.app.document_intelligence.visuals import AssetStore, normalize_bbox
 from backend.app.schemas.document_ir import (
     DocumentRole,
@@ -153,6 +158,9 @@ def parse_pptx_file(
     sha256: str | None = None,
     output_dir: Path | None = None,
     save_assets: bool = False,
+    original_filename: str | None = None,
+    file_type: str = "pptx",
+    render_diagrams: bool = True,
 ) -> RawDocument:
     """Extract PPTX slides (headings, text, tables, filtered images, speaker notes)."""
     from pptx import Presentation
@@ -169,6 +177,7 @@ def parse_pptx_file(
         save_files=save_assets,
     )
     pages: list[RawPage] = []
+    diagram_slides: set[int] = set()
 
     for idx, slide in enumerate(prs.slides):
         slide_number = idx + 1
@@ -263,6 +272,8 @@ def parse_pptx_file(
             if w.code not in seen_codes:
                 seen_codes.add(w.code)
                 unique_warnings.append(w)
+            if w.code in ("grouped_shape_detected", "native_shape_diagram_detected"):
+                diagram_slides.add(slide_number)
 
         pages.append(
             RawPage(
@@ -274,10 +285,52 @@ def parse_pptx_file(
             )
         )
 
+    # Render slides containing grouped shapes or multi-connector native diagrams
+    # via LibreOffice so vector diagrams are preserved as visual assets.
+    rendered_count = 0
+    if render_diagrams and diagram_slides and find_libreoffice():
+        try:
+            rendered_map = render_presentation_slides(path, slide_numbers=diagram_slides)
+            for rpage in pages:
+                if rpage.page_number not in rendered_map:
+                    continue
+                png_bytes, w_px, h_px = rendered_map[rpage.page_number]
+                asset = asset_store.register_image(
+                    png_bytes,
+                    ext="png",
+                    width_px=w_px,
+                    height_px=h_px,
+                    page_number=rpage.page_number,
+                    bbox=normalize_bbox(0, 0, 1, 1, 1.0, 1.0),
+                    source="rendered_slide",
+                )
+                if asset is not None:
+                    rendered_count += 1
+                    rpage.blocks.append(
+                        RawBlock(
+                            type="diagram",
+                            bbox=asset.bbox,
+                            asset_id=asset.asset_id,
+                            extraction_method="rendered_slide",
+                            metadata={"width_px": w_px, "height_px": h_px},
+                        )
+                    )
+        except LibreOfficeError as exc:
+            for rpage in pages:
+                if rpage.page_number in diagram_slides:
+                    rpage.warnings.append(
+                        DocumentWarning(
+                            code="slide_render_failed",
+                            message=str(exc),
+                            severity="warning",
+                            page_number=rpage.page_number,
+                        )
+                    )
+
     return RawDocument(
         document_id=document_id,
-        filename=path.name,
-        file_type="pptx",
+        filename=original_filename or path.name,
+        file_type=file_type,
         role=role,
         sha256=sha256,
         pages=pages,
@@ -286,5 +339,6 @@ def parse_pptx_file(
             "slide_count": len(pages),
             "skipped_small_images": asset_store.skipped_small,
             "deduplicated_images": asset_store.deduplicated,
+            "rendered_diagram_slides": rendered_count,
         },
     )

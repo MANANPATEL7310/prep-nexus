@@ -1,10 +1,13 @@
 """Single-document Phase 2 pipeline: file -> normalized, validated Document IR."""
 
 import hashlib
+import tempfile
 from pathlib import Path
 
+from backend.app.document_intelligence.docx_parser import parse_docx_file
 from backend.app.document_intelligence.normalize import normalize_document
 from backend.app.document_intelligence.ocr import parse_image_file
+from backend.app.document_intelligence.office_converter import convert_ppt_to_pptx
 from backend.app.document_intelligence.pdf_parser import parse_pdf_file
 from backend.app.document_intelligence.relationships import detect_relationships
 from backend.app.document_intelligence.slides_parser import parse_pptx_file
@@ -17,11 +20,6 @@ from backend.app.schemas.document_ir import DocumentIR, DocumentRole
 from backend.app.utils.file_types import choose_parser, detect_file_type
 
 DEFAULT_OUTPUT_DIR = Path("local_data")
-
-_PARSER_STEP_HINT: dict[str, str] = {
-    "docx": "Step 2.6 (DOCX parser)",
-    "ppt": "Step 2.6 (legacy PPT converter)",
-}
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -77,6 +75,28 @@ def process_document(
             output_dir=base_out,
             save_assets=save_output,
         )
+    elif parser_kind == "ppt":
+        with tempfile.TemporaryDirectory(prefix="prepnexus_ppt_") as tmp_dir:
+            converted_pptx = convert_ppt_to_pptx(path, tmp_dir)
+            raw_doc = parse_pptx_file(
+                converted_pptx,
+                document_id=doc_id,
+                role=role,
+                sha256=sha256,
+                output_dir=base_out,
+                save_assets=save_output,
+                original_filename=path.name,
+                file_type="ppt",
+            )
+    elif parser_kind == "docx":
+        raw_doc = parse_docx_file(
+            path,
+            document_id=doc_id,
+            role=role,
+            sha256=sha256,
+            output_dir=base_out,
+            save_assets=save_output,
+        )
     elif parser_kind == "image":
         raw_doc = parse_image_file(
             path,
@@ -88,10 +108,7 @@ def process_document(
             save_assets=save_output,
         )
     else:
-        hint = _PARSER_STEP_HINT.get(parser_kind, "a later Phase 2 step")
-        raise NotImplementedError(
-            f"Parser '{parser_kind}' for '{file_type}' files is scheduled for {hint}."
-        )
+        raise ValueError(f"Unsupported parser family '{parser_kind}'.")
 
     doc_ir = normalize_document(raw_doc)
     doc_ir = doc_ir.model_copy(update={"relationships": detect_relationships(doc_ir)})
