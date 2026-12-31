@@ -1,12 +1,31 @@
-"""Unit tests for Phase 2 parsers, normalization, and single-document pipeline."""
+"""Unit tests for Phase 2 parsers, normalization, relationships, and pipeline."""
 
 import json
+import struct
+import zlib
 from pathlib import Path
 
 import pytest
 
 from backend.app.document_intelligence.pipeline import process_document
 from backend.app.utils.file_types import UnsupportedFileTypeError, detect_file_type
+
+
+def _make_png_bytes(width: int, height: int, rgb: tuple[int, int, int]) -> bytes:
+    """Create a valid solid-color PNG purely with stdlib (no Pillow required)."""
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    raw_rows = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw_rows))
+        + chunk(b"IEND", b"")
+    )
 
 
 def test_markdown_parser_preserves_hierarchy_code_lists_and_table(tmp_path: Path) -> None:
@@ -132,6 +151,106 @@ def test_txt_parser_warns_on_empty_and_invalid_utf8(tmp_path: Path) -> None:
     assert any(w.code == "decoding_warning" for w in doc_bad.warnings)
 
 
+def test_digital_pdf_extracts_text_table_images_and_relationships(tmp_path: Path) -> None:
+    import pymupdf
+
+    pdf_path = tmp_path / "unit3.pdf"
+    diagram_png = _make_png_bytes(160, 120, (30, 120, 200))
+    tiny_icon = _make_png_bytes(24, 24, (200, 30, 30))
+
+    doc = pymupdf.open()
+
+    # Page 1: Heading, intro, diagram, caption, tiny icon, unfinished paragraph
+    p1 = doc.new_page(width=595, height=842)
+    p1.insert_text((50, 70), "RPC Architecture", fontsize=22, fontname="helv")
+    p1.insert_text(
+        (50, 115),
+        "As shown in Fig. 1, stubs hide network details.",
+        fontsize=11,
+        fontname="helv",
+    )
+    p1.insert_image(pymupdf.Rect(50, 150, 250, 300), stream=diagram_png)
+    p1.insert_text((50, 325), "Fig. 1: Client and server stub flow.", fontsize=10, fontname="helv")
+    p1.insert_text(
+        (50, 380),
+        "The client stub packs the call parameters into a message",
+        fontsize=11,
+        fontname="helv",
+    )
+    p1.insert_image(pymupdf.Rect(520, 20, 544, 44), stream=tiny_icon)
+
+    # Page 2: Continued paragraph + duplicate diagram (deduplicated!) + drawn table
+    p2 = doc.new_page(width=595, height=842)
+    p2.insert_text((50, 70), "and transmits them to the server runtime.", fontsize=11, fontname="helv")
+    p2.insert_image(pymupdf.Rect(50, 110, 250, 260), stream=diagram_png)
+
+    # Simple 2x2 bordered table for pdfplumber
+    xs = [50, 220, 450]
+    ys = [300, 330, 360]
+    for y in ys:
+        p2.draw_line((xs[0], y), (xs[-1], y))
+    for x in xs:
+        p2.draw_line((x, ys[0]), (x, ys[-1]))
+    p2.insert_text((58, 320), "Component", fontsize=10, fontname="helv")
+    p2.insert_text((228, 320), "Role", fontsize=10, fontname="helv")
+    p2.insert_text((58, 350), "Client Stub", fontsize=10, fontname="helv")
+    p2.insert_text((228, 350), "Marshalling", fontsize=10, fontname="helv")
+
+    doc.save(str(pdf_path))
+    doc.close()
+
+    out_dir = tmp_path / "pdf_out"
+    doc_ir, report = process_document(
+        pdf_path,
+        role="faculty_material",
+        document_id="doc_pdf_1",
+        output_dir=out_dir,
+        save_output=True,
+    )
+
+    assert report.is_valid
+    assert doc_ir.page_count == 2
+    assert len(doc_ir.assets) == 1  # tiny icon skipped & duplicate image deduplicated!
+    assert doc_ir.metadata["skipped_small_images"] == 1
+    assert doc_ir.metadata["deduplicated_images"] == 1
+    assert Path(doc_ir.assets[0].local_path).exists()
+
+    p1_elements = doc_ir.pages[0].elements
+    p1_types = [e.type for e in p1_elements]
+    assert "heading" in p1_types
+    assert "image" in p1_types
+    assert "caption" in p1_types
+
+    p2_tables = [e for e in doc_ir.pages[1].elements if e.type == "table"]
+    assert len(p2_tables) == 1
+    assert p2_tables[0].table is not None
+    assert p2_tables[0].table.headers == ["Component", "Role"]
+    assert p2_tables[0].table.rows == [["Client Stub", "Marshalling"]]
+
+    rel_types = {r.type for r in doc_ir.relationships}
+    assert "caption_of" in rel_types
+    assert "references" in rel_types
+    assert "illustrates" in rel_types
+    assert "continues" in rel_types
+
+
+def test_scanned_pdf_page_emits_warning(tmp_path: Path) -> None:
+    import pymupdf
+
+    scan_pdf = tmp_path / "scanned.pdf"
+    full_page_img = _make_png_bytes(400, 560, (240, 240, 240))
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_image(pymupdf.Rect(20, 20, 575, 822), stream=full_page_img)
+    doc.save(str(scan_pdf))
+    doc.close()
+
+    doc_ir, report = process_document(scan_pdf, document_id="doc_scan_pdf")
+    assert report.is_valid
+    assert doc_ir.pages[0].is_scanned is True
+    assert any(w.code == "scanned_page_detected" for w in doc_ir.pages[0].warnings)
+
+
 def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
     assert detect_file_type("notes.MARKDOWN") == "md"
     assert detect_file_type("scan.JPEG") == "jpg"
@@ -141,7 +260,7 @@ def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
     with pytest.raises(UnsupportedFileTypeError):
         process_document(unknown)
 
-    pdf_stub = tmp_path / "sample.pdf"
-    pdf_stub.write_bytes(b"%PDF-1.4")
-    with pytest.raises(NotImplementedError, match="Step 2.3"):
-        process_document(pdf_stub)
+    pptx_stub = tmp_path / "slides.pptx"
+    pptx_stub.write_bytes(b"PK\x03\x04")
+    with pytest.raises(NotImplementedError, match="Step 2.4"):
+        process_document(pptx_stub)

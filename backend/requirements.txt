@@ -7,8 +7,11 @@ pytest>=8.0.0
 # Step 2.2 — TXT & Markdown parsing
 markdown-it-py>=3.0.0
 
+# Step 2.3 — Digital PDF parsing & tables
+pymupdf>=1.24.0
+pdfplumber>=0.11.0
+
 # Upcoming steps (added when each parser is implemented):
-# Step 2.3 — Digital PDF: pymupdf, pdfplumber
 # Step 2.4 — PPTX slides: python-pptx
 # Step 2.5 — Images & OCR: pillow, opencv-python-headless, pytesseract
 # Step 2.6 — DOCX: python-docx

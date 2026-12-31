@@ -4,6 +4,8 @@ import hashlib
 from pathlib import Path
 
 from backend.app.document_intelligence.normalize import normalize_document
+from backend.app.document_intelligence.pdf_parser import parse_pdf_file
+from backend.app.document_intelligence.relationships import detect_relationships
 from backend.app.document_intelligence.text_parser import parse_text_file
 from backend.app.document_intelligence.validation import (
     ValidationReport,
@@ -15,7 +17,6 @@ from backend.app.utils.file_types import choose_parser, detect_file_type
 DEFAULT_OUTPUT_DIR = Path("local_data")
 
 _PARSER_STEP_HINT: dict[str, str] = {
-    "pdf": "Step 2.3 (digital PDF parser)",
     "pptx": "Step 2.4 (PPTX slide parser)",
     "image": "Step 2.5 (image preprocessing & OCR)",
     "docx": "Step 2.6 (DOCX parser)",
@@ -48,6 +49,7 @@ def process_document(
     parser_kind = choose_parser(file_type)
     sha256 = compute_sha256(path)
     doc_id = document_id or f"doc_{sha256[:12]}"
+    base_out = Path(output_dir) if output_dir is not None else DEFAULT_OUTPUT_DIR
 
     if parser_kind == "text":
         raw_doc = parse_text_file(
@@ -57,6 +59,15 @@ def process_document(
             role=role,
             sha256=sha256,
         )
+    elif parser_kind == "pdf":
+        raw_doc = parse_pdf_file(
+            path,
+            document_id=doc_id,
+            role=role,
+            sha256=sha256,
+            output_dir=base_out,
+            save_assets=save_output,
+        )
     else:
         hint = _PARSER_STEP_HINT.get(parser_kind, "a later Phase 2 step")
         raise NotImplementedError(
@@ -64,10 +75,10 @@ def process_document(
         )
 
     doc_ir = normalize_document(raw_doc)
+    doc_ir = doc_ir.model_copy(update={"relationships": detect_relationships(doc_ir)})
     report = validate_document_ir(doc_ir)
 
     if save_output:
-        base_out = Path(output_dir) if output_dir is not None else DEFAULT_OUTPUT_DIR
         ir_dir = base_out / "ir"
         ir_dir.mkdir(parents=True, exist_ok=True)
         out_path = ir_dir / f"{doc_ir.document_id}.json"
