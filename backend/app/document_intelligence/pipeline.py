@@ -6,6 +6,7 @@ from pathlib import Path
 from backend.app.document_intelligence.normalize import normalize_document
 from backend.app.document_intelligence.pdf_parser import parse_pdf_file
 from backend.app.document_intelligence.relationships import detect_relationships
+from backend.app.document_intelligence.slides_parser import parse_pptx_file
 from backend.app.document_intelligence.text_parser import parse_text_file
 from backend.app.document_intelligence.validation import (
     ValidationReport,
@@ -17,7 +18,6 @@ from backend.app.utils.file_types import choose_parser, detect_file_type
 DEFAULT_OUTPUT_DIR = Path("local_data")
 
 _PARSER_STEP_HINT: dict[str, str] = {
-    "pptx": "Step 2.4 (PPTX slide parser)",
     "image": "Step 2.5 (image preprocessing & OCR)",
     "docx": "Step 2.6 (DOCX parser)",
     "ppt": "Step 2.6 (legacy PPT converter)",
@@ -61,6 +61,15 @@ def process_document(
         )
     elif parser_kind == "pdf":
         raw_doc = parse_pdf_file(
+            path,
+            document_id=doc_id,
+            role=role,
+            sha256=sha256,
+            output_dir=base_out,
+            save_assets=save_output,
+        )
+    elif parser_kind == "pptx":
+        raw_doc = parse_pptx_file(
             path,
             document_id=doc_id,
             role=role,

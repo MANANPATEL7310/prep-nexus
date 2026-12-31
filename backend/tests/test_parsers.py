@@ -251,6 +251,91 @@ def test_scanned_pdf_page_emits_warning(tmp_path: Path) -> None:
     assert any(w.code == "scanned_page_detected" for w in doc_ir.pages[0].warnings)
 
 
+def test_pptx_parser_extracts_slides_tables_images_notes_and_links(tmp_path: Path) -> None:
+    from io import BytesIO
+
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    pptx_path = tmp_path / "unit3_slides.pptx"
+    prs = Presentation()
+    prs.slide_width = Inches(10)
+    prs.slide_height = Inches(7.5)
+
+    blank_layout = prs.slide_layouts[5]  # Title Only
+    diagram_png = _make_png_bytes(180, 120, (40, 150, 90))
+    tiny_icon = _make_png_bytes(24, 24, (200, 30, 30))
+
+    # Slide 1: Title, bullet list, diagram, caption, tiny icon, speaker notes
+    s1 = prs.slides.add_slide(blank_layout)
+    s1.shapes.title.text = "RPC Architecture"
+    tb = s1.shapes.add_textbox(Inches(0.5), Inches(1.4), Inches(9), Inches(1.2))
+    tf = tb.text_frame
+    tf.text = "Client stub packs parameters."
+    p2 = tf.add_paragraph()
+    p2.text = "Server stub unpacks parameters."
+    p2.level = 1
+
+    s1.shapes.add_picture(BytesIO(diagram_png), Inches(1), Inches(2.8), width=Inches(3.5))
+    cap_box = s1.shapes.add_textbox(Inches(1), Inches(5.3), Inches(5), Inches(0.4))
+    cap_box.text_frame.text = "Fig. 1: RPC client-server flow."
+    s1.shapes.add_picture(BytesIO(tiny_icon), Inches(9.2), Inches(0.2), width=Inches(0.3))
+    s1.notes_slide.notes_text_frame.text = "Exam tip: explain marshalling clearly."
+
+    # Slide 2: Title, duplicate image (deduped!), and table
+    s2 = prs.slides.add_slide(blank_layout)
+    s2.shapes.title.text = "RPC Summary"
+    s2.shapes.add_picture(BytesIO(diagram_png), Inches(0.5), Inches(1.5), width=Inches(2.5))
+    tbl_shape = s2.shapes.add_table(2, 2, Inches(0.5), Inches(4.2), Inches(6), Inches(1.2))
+    tbl = tbl_shape.table
+    tbl.cell(0, 0).text = "Step"
+    tbl.cell(0, 1).text = "Action"
+    tbl.cell(1, 0).text = "1"
+    tbl.cell(1, 1).text = "Call Stub"
+
+    prs.save(str(pptx_path))
+
+    out_dir = tmp_path / "pptx_out"
+    doc_ir, report = process_document(
+        pptx_path,
+        role="faculty_material",
+        document_id="doc_pptx_1",
+        output_dir=out_dir,
+        save_output=True,
+    )
+
+    assert report.is_valid
+    assert doc_ir.file_type == "pptx"
+    assert doc_ir.page_count == 2
+    assert doc_ir.pages[0].page_label == "Slide 1"
+    assert doc_ir.pages[0].dimensions is not None
+    assert doc_ir.pages[0].dimensions.unit == "emu"
+    assert len(doc_ir.assets) == 1
+    assert doc_ir.metadata["skipped_small_images"] == 1
+    assert doc_ir.metadata["deduplicated_images"] == 1
+    assert Path(doc_ir.assets[0].local_path).exists()
+
+    s1_elements = doc_ir.pages[0].elements
+    assert any(e.type == "heading" and e.text == "RPC Architecture" for e in s1_elements)
+    assert any(e.type == "image" for e in s1_elements)
+    assert any(e.type == "caption" and "Fig. 1" in (e.text or "") for e in s1_elements)
+    assert any(
+        e.metadata.get("source") == "speaker_notes"
+        and "marshalling" in (e.text or "")
+        for e in s1_elements
+    )
+
+    s2_tables = [e for e in doc_ir.pages[1].elements if e.type == "table"]
+    assert len(s2_tables) == 1
+    assert s2_tables[0].table is not None
+    assert s2_tables[0].table.headers == ["Step", "Action"]
+    assert s2_tables[0].table.rows == [["1", "Call Stub"]]
+
+    rel_types = {r.type for r in doc_ir.relationships}
+    assert "caption_of" in rel_types
+    assert "illustrates" in rel_types
+
+
 def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
     assert detect_file_type("notes.MARKDOWN") == "md"
     assert detect_file_type("scan.JPEG") == "jpg"
@@ -260,7 +345,7 @@ def test_file_type_detection_and_future_parser_guard(tmp_path: Path) -> None:
     with pytest.raises(UnsupportedFileTypeError):
         process_document(unknown)
 
-    pptx_stub = tmp_path / "slides.pptx"
-    pptx_stub.write_bytes(b"PK\x03\x04")
-    with pytest.raises(NotImplementedError, match="Step 2.4"):
-        process_document(pptx_stub)
+    img_stub = tmp_path / "scan.png"
+    img_stub.write_bytes(_make_png_bytes(10, 10, (255, 255, 255)))
+    with pytest.raises(NotImplementedError, match="Step 2.5"):
+        process_document(img_stub)

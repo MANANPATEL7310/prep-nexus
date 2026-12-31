@@ -11,7 +11,9 @@ markdown-it-py>=3.0.0
 pymupdf>=1.24.0
 pdfplumber>=0.11.0
 
+# Step 2.4 — PPTX slide parsing
+python-pptx>=1.0.0
+
 # Upcoming steps (added when each parser is implemented):
-# Step 2.4 — PPTX slides: python-pptx
 # Step 2.5 — Images & OCR: pillow, opencv-python-headless, pytesseract
 # Step 2.6 — DOCX: python-docx
