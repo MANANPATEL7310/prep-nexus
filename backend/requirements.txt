@@ -1,1 +1,11 @@
-# TODO phase 2 — Track Python dependencies for the backend and parsers.
+# Backend & Document Intelligence dependencies (added incrementally per step).
+
+# Step 2.1 — Document IR schema, validation, and tests
+pydantic>=2.0.0
+pytest>=8.0.0
+
+# Upcoming steps (added when each parser is implemented):
+# Step 2.3 — Digital PDF: pymupdf, pdfplumber
+# Step 2.4 — PPTX slides: python-pptx
+# Step 2.5 — Images & OCR: pillow, opencv-python-headless, pytesseract
+# Step 2.6 — DOCX: python-docx
