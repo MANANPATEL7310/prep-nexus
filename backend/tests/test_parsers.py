@@ -268,6 +268,7 @@ def test_pptx_parser_extracts_slides_tables_images_notes_and_links(tmp_path: Pat
 
     # Slide 1: Title, bullet list, diagram, caption, tiny icon, speaker notes
     s1 = prs.slides.add_slide(blank_layout)
+    assert s1.shapes.title is not None
     s1.shapes.title.text = "RPC Architecture"
     tb = s1.shapes.add_textbox(Inches(0.5), Inches(1.4), Inches(9), Inches(1.2))
     tf = tb.text_frame
@@ -280,10 +281,12 @@ def test_pptx_parser_extracts_slides_tables_images_notes_and_links(tmp_path: Pat
     cap_box = s1.shapes.add_textbox(Inches(1), Inches(5.3), Inches(5), Inches(0.4))
     cap_box.text_frame.text = "Fig. 1: RPC client-server flow."
     s1.shapes.add_picture(BytesIO(tiny_icon), Inches(9.2), Inches(0.2), width=Inches(0.3))
+    assert s1.notes_slide.notes_text_frame is not None
     s1.notes_slide.notes_text_frame.text = "Exam tip: explain marshalling clearly."
 
     # Slide 2: Title, duplicate image (deduped!), and table
     s2 = prs.slides.add_slide(blank_layout)
+    assert s2.shapes.title is not None
     s2.shapes.title.text = "RPC Summary"
     s2.shapes.add_picture(BytesIO(diagram_png), Inches(0.5), Inches(1.5), width=Inches(2.5))
     tbl_shape = s2.shapes.add_table(2, 2, Inches(0.5), Inches(4.2), Inches(6), Inches(1.2))
