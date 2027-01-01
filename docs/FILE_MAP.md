@@ -27,7 +27,7 @@ Start with phase 1. Every path is relative to PrepNexus. The ZIP contains the fi
 - [ ] **Phase 0** — Review scope and contracts.
 - [x] **Phase 1** — Verify the two Modal model endpoints (`Qwen3-Embedding-0.6B` 512-dim CPU, then `Qwen3.5-9B` multimodal GPU with horizontal scaling).
 - [x] **Phase 2** — Produce Document IR from local samples.
-- [ ] **Phase 3** — Verify user and workspace isolation.
+- [x] **Phase 3** — Verify user and workspace isolation.
 - [ ] **Phase 4** — Upload private files with quota checks.
 - [ ] **Phase 5** — Test backend provider clients.
 - [ ] **Phase 6** — Resume interrupted ingestion jobs.

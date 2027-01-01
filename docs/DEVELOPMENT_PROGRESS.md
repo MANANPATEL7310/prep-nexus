@@ -48,8 +48,13 @@ Two Modal models:
 - **Step 2.6:** DOCX parser (`python-docx 1.2.0`, body-order paragraphs/tables/lists/captions/images) + LibreOffice converter (`office_converter.py`, verified with `LibreOffice 26.8.4.1`) for legacy `.ppt → .pptx` and automatic slide PNG rendering for grouped/multi-connector PPTX diagrams.
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py -v` → **17/17 passed in `3.21s`** (including live Tesseract OCR and live LibreOffice rendering).
 
+## Completed & Unit-Verified — Phase 3: Backend Foundation (2027-01-01, branch `feat/phase-3-backend-foundation`)
+- **Step 3.1 (`4fe1f10`):** Core `config.py` (normalizes `postgresql://` → `postgresql+psycopg://`), safe `logging.py`, consistent JSON `exceptions.py`, SQLAlchemy `base.py`/`session.py`, `alembic.ini`, `migrations/env.py`, and `script.py.mako`.
+- **Step 3.2 (`0a37f13`):** `Profile` (Google OAuth synced fields: `email`, `display_name`, `avatar_url`, `auth_provider`) and `Workspace` models, Pydantic v2 schemas, owner-scoped repository & service, and initial Alembic migration `0001_phase3_init` (enables `pgvector` extension + creates `profiles` & `workspaces`; verified `upgrade → downgrade → upgrade`).
+- **Step 3.3:** JWKS/ES256+RS256 Supabase JWT verification (`security.py`, supports Google OAuth & key rotation refresh), FastAPI `main.py`, `/api/v1/health`, `/api/v1/auth/me` (profile upsert), CRUD `/api/v1/workspaces`, and `tests/test_access.py`.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py -v` → **20/20 passed in `2.89s`** (proves missing/expired/wrong-aud/wrong-iss → `401`, Google OAuth profile sync, and cross-student `GET`/`PATCH`/`DELETE` → `403`).
+
 ## Remaining / Next
-- Record updated Modal credit delta from Phase 1B & pin exact `MULTIMODAL_MODEL_REVISION` SHA (optional housekeeping)
-- Rotate temporary proxy token if not yet rotated
-- Optional: test `backend/scripts/inspect_document.py` on a real university PDF/PPTX/photo before merging `feat/phase-2-document-intelligence` into `main`
-- **Next phase:** Phase 3 — Backend Foundation (FastAPI, Supabase Auth/PostgreSQL, SQLAlchemy, Alembic migrations, workspace isolation)
+- **Live Supabase check:** Confirm `DATABASE_URL` in `backend/.env` uses the **Session pooler** URI (`pooler.supabase.com`) if direct IPv6 fails, then run `alembic upgrade head` against Supabase and verify `/api/v1/health` + `/auth/me` with a real Google OAuth JWT.
+- Optional housekeeping: record final Modal Phase 1B credit delta, pin `MULTIMODAL_MODEL_REVISION` SHA, rotate temporary proxy token if pending.
+- **Next phase:** Phase 4 — Cloudflare R2 File Storage & Uploads (quota reservations, SHA-256 dedup, presigned URLs, ordered exam photos)
