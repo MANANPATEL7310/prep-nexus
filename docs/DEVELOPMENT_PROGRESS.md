@@ -72,6 +72,7 @@ Two Modal models:
 - **Phase 4 live verification (recorded):** `alembic upgrade head` succeeded on Supabase (`0001_phase3_init -> 0002_phase4_storage`); live R2 smoke test on `prepnexus-private` passed (`PUT 200`, `HEAD` 26 bytes, `GET 200 match=True`, `DELETE` confirmed gone).
 
 ## Remaining / Next
-- Copy `MODAL_EMBED_URL`, `MODAL_MULTIMODAL_URL`, `MODAL_KEY`, `MODAL_SECRET` into `backend/.env` (+ optional `GROQ_API_KEY`) and run `.venv/bin/python -m backend.scripts.check_models embed|groq|modal-text`.
+- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run heavy document ingestion (`backend/app/pipelines/ingestion_pipeline.py`) off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 6 — Document Processing Integration (`element.py`, `job.py`, `job_repository.py`, `job_service.py`, `vision_analysis.py`, `ingestion_pipeline.py`, `worker.py`, resumable jobs!)
+- **Active phase:** Phase 6 — Document Processing Integration (`feat/phase-6-ingestion-pipeline`)
+  - Local dev defaults: `INGESTION_RUN_VISION=false`, `INGESTION_MAX_VISION_FIGURES=15`, `INGESTION_MAX_ATTEMPTS=3`, private R2 assets under `workspaces/{workspace_id}/documents/{document_id}/assets/{sha256}.png`.
