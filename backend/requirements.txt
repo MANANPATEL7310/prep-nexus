@@ -35,3 +35,6 @@ httpx>=0.27.0
 # Step 4 — Cloudflare R2 S3-compatible private object storage
 boto3>=1.35.0
 python-dateutil>=2.9.0,<3
+
+# Step 7 — 512-dim pgvector storage & hybrid search
+pgvector>=0.3.6,<1

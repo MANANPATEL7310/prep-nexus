@@ -1,5 +1,6 @@
 """SQLAlchemy ORM models registered on Base.metadata."""
 
+from backend.app.models.chunk import DocumentChunk
 from backend.app.models.document import Document
 from backend.app.models.element import DocumentElement
 from backend.app.models.job import JobAttempt, ProcessingJob
@@ -8,6 +9,7 @@ from backend.app.models.workspace import Profile, Workspace
 
 __all__ = [
     "Document",
+    "DocumentChunk",
     "DocumentElement",
     "JobAttempt",
     "ModelUsage",
