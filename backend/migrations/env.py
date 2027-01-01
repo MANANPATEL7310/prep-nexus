@@ -7,6 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 from backend.app.core.config import get_settings
 from backend.app.database.base import Base
+import backend.app.models  # noqa: F401  (register ORM models for Alembic metadata)
 
 config = context.config
 
