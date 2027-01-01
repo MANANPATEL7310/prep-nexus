@@ -15,7 +15,7 @@ def next_guide_version(db: Session, *, workspace_id: str, mode: str) -> int:
             StudyGuide.mode == mode,
         )
     ).scalar_one_or_none()
-    return int(current or 0) + 1
+    return (current or 0) + 1
 
 
 def create_study_guide(
