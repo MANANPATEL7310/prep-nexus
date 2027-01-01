@@ -105,8 +105,16 @@ Two Modal models:
 - **Step 9.5:** Offline `tests/test_questions.py` (cross-page photo stitching as 1 paper, duplicate upload dedup, recency/frequency `high` tier, zero-past-papers mode, workspace isolation) and migration `0006` SQL verification.
 - **Tests:** `pytest` across all 9 backend test modules → **44/44 passed in `4.95s`**.
 
+## Completed & Unit-Verified — Phase 10: Study Guide Generation (2027-01-01, branch `feat/phase-10-study-guide-generation`)
+- **Step 10.1 (`28c70b8`):** Added `StudyGuide` and `GuideSection` models, migration `0007_phase10_generation`, `schemas/generation.py`, prompts (`concepts.md`, `qa.md`, `visuals.md`), and config (`GENERATION_GROUNDING_MODE=strict`, `GENERATION_MAX_SECTIONS=60`, `GENERATION_MAX_TOKENS_PER_GUIDE=120000`; `supplemented` mode reserved for future external sources).
+- **Step 10.2 (`8d90186`):** `generation/content_planner.py` (topic evidence packets, soft cross-section dedup, tables/math/code preserved, SHA-256 `cache_key`) and `generation/visual_planner.py` (reuses unique original R2 figures first, preserves tables, plans Mermaid only when missing & process-oriented).
+- **Step 10.3 (`130b628`):** `generation/concept_generator.py` & `generation/qa_generator.py` (STRICT grounding: `MISSING` placeholder, `THIN` limited-coverage notice, `VISUAL_ONLY` diagram focus, `[Past Paper]` vs `[Practice Question]`, `use_llm=True` default for real runs / `False` deterministic dry-run) + `generation/content_validator.py` (citation bounds, visual refs, coverage & duplicate checks).
+- **Step 10.4 (`109c673`):** `repositories/generation_repository.py` (section caching by `cache_key`), resumable `pipelines/generation_pipeline.py` (directly callable for tests/Modal CPU, section checkpointing, token budget guard), `services/generation_service.py` (duplicate active job `409`), `api/v1/generation.py` (`POST /workspaces/{id}/guides/generate` → HTTP 202, `GET /workspaces/{id}/guides`, `GET /guides/{id}`), and `worker.py` `generation` dispatch.
+- **Step 10.5:** Offline `tests/test_generation.py` + migration `0007` SQL verification.
+- **Tests:** `pytest` across all 10 backend test modules → **47/47 passed in `5.07s`**.
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase for any pending migrations (`0004_phase7_chunks`, `0005_phase8_topics`, `0006_phase9_questions`).
-- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run `backend/app/pipelines/ingestion_pipeline.py` off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
+- Run live `alembic upgrade head` against Supabase for `0007_phase10_generation`.
+- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run heavy ingestion/generation off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 10 — Study Guide Generation (`models/generation.py`, `generation/content_planner.py`, `concept_generator.py`, `qa_generator.py`, `visual_planner.py`, `content_validator.py`, `pipelines/generation_pipeline.py`, `api/v1/generation.py`).
+- **Next phase:** Phase 11 — PDF & DOCX Rendering (`rendering/document_assembler.py`, `diagrams/mermaid_renderer.py`, `templates/guide.html`, `templates/print.css`, `pdf_renderer.py`, `docx_renderer.py`, `api/v1/exports.py`).

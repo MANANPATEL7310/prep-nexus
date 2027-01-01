@@ -10,7 +10,7 @@
 - [x] **Phase 7** — Find cited chunks from multiple files.
 - [x] **Phase 8** — Check unit and topic coverage.
 - [x] **Phase 9** — Rank questions with and without past papers.
-- [ ] **Phase 10** — Generate a complete guide in both modes.
+- [x] **Phase 10** — Generate a complete guide in both modes.
 - [ ] **Phase 11** — Inspect PDF and DOCX exports.
 - [ ] **Phase 12** — Test cited follow-up answers.
 - [ ] **Phase 13** — Connect React screens to FastAPI.
