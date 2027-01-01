@@ -41,6 +41,16 @@ class ObjectStorageClient(Protocol):
 
     def delete_object(self, object_key: str) -> None: ...
 
+    def get_object_bytes(self, object_key: str) -> bytes: ...
+
+    def put_object_bytes(
+        self,
+        object_key: str,
+        data: bytes,
+        *,
+        content_type: str = "application/octet-stream",
+    ) -> StoredObjectInfo: ...
+
 
 class R2Client:
     """Boto3 client configured for private Cloudflare R2 buckets."""
@@ -126,6 +136,31 @@ class R2Client:
 
     def delete_object(self, object_key: str) -> None:
         self._client.delete_object(Bucket=self.bucket, Key=object_key)
+
+    def get_object_bytes(self, object_key: str) -> bytes:
+        resp = self._client.get_object(Bucket=self.bucket, Key=object_key)
+        return resp["Body"].read()
+
+    def put_object_bytes(
+        self,
+        object_key: str,
+        data: bytes,
+        *,
+        content_type: str = "application/octet-stream",
+    ) -> StoredObjectInfo:
+        resp = self._client.put_object(
+            Bucket=self.bucket,
+            Key=object_key,
+            Body=data,
+            ContentType=content_type,
+        )
+        etag = str(resp.get("ETag", "")).strip('"') or None
+        return StoredObjectInfo(
+            key=object_key,
+            size_bytes=len(data),
+            content_type=content_type,
+            etag=etag,
+        )
 
     def list_objects_prefix(self, prefix: str = "", *, max_keys: int = 10) -> list[str]:
         resp = self._client.list_objects_v2(
