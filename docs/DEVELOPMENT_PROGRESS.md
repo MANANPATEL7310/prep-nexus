@@ -97,8 +97,16 @@ Two Modal models:
 - **Step 8.5:** Fixed `Topic.name` assignment order in `topic_repository.py`, added offline `tests/test_topics.py`, verified migration `0005` SQL.
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py backend/tests/test_ingestion.py backend/tests/test_retrieval.py backend/tests/test_topics.py -v` → **42/42 passed in `4.30s`**.
 
+## Completed & Unit-Verified — Phase 9: Past Exam Paper Analysis & Important Questions (2027-01-01, branch `feat/phase-9-exam-analysis`)
+- **Step 9.1 (`abffd1c`):** Added `PaperQuestion` and `ImportantQuestion` models, migration `0006_phase9_questions`, `schemas/question.py`, and `prompts/questions.md`.
+- **Step 9.2 (`46bd99c`):** `exam_analysis/paper_parser.py` (groups multi-photo uploads by `paper_group_id`, sorts by `page_order`, stitches cross-page continuations, deduplicates identical SHA-256 uploads, parses marks/subparts) and `exam_analysis/question_mapping.py` (topic phrase/alias/token mapping).
+- **Step 9.3 (`87ddb25`):** `exam_analysis/priority_scoring.py` (ranks strictly by distinct papers, recency, marks, syllabus/coverage) and `exam_analysis/important_questions.py` (explicitly separates `historical` vs `practice_generated` items; optional Groq-preferred LLM fallback).
+- **Step 9.4 (`1a429f1`):** `repositories/question_repository.py`, `pipelines/exam_pipeline.py`, and `api/v1/questions.py` (`GET /workspaces/{id}/questions`, `POST /workspaces/{id}/questions/analyze`).
+- **Step 9.5:** Offline `tests/test_questions.py` (cross-page photo stitching as 1 paper, duplicate upload dedup, recency/frequency `high` tier, zero-past-papers mode, workspace isolation) and migration `0006` SQL verification.
+- **Tests:** `pytest` across all 9 backend test modules → **44/44 passed in `4.95s`**.
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase for `0004_phase7_chunks` & `0005_phase8_topics` (inside `backend/`: `../.venv/bin/python -m alembic upgrade head`).
+- Run live `alembic upgrade head` against Supabase for any pending migrations (`0004_phase7_chunks`, `0005_phase8_topics`, `0006_phase9_questions`).
 - **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run `backend/app/pipelines/ingestion_pipeline.py` off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 9 — Past Exam Paper Analysis & Important Questions (`models/question.py`, `exam_analysis/paper_parser.py`, `question_mapping.py`, `priority_scoring.py`, `important_questions.py`, `pipelines/exam_pipeline.py`, `api/v1/questions.py`).
+- **Next phase:** Phase 10 — Study Guide Generation (`models/generation.py`, `generation/content_planner.py`, `concept_generator.py`, `qa_generator.py`, `visual_planner.py`, `content_validator.py`, `pipelines/generation_pipeline.py`, `api/v1/generation.py`).
