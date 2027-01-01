@@ -38,3 +38,6 @@ python-dateutil>=2.9.0,<3
 
 # Step 7 — 512-dim pgvector storage & hybrid search
 pgvector>=0.3.6,<1
+
+# Step 11 — ReportLab PDF rendering (pure Python, Render 512MB & Modal CPU friendly)
+reportlab>=4.2.0,<5
