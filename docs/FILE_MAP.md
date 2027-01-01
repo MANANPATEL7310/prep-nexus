@@ -35,7 +35,7 @@ Start with phase 1. Every path is relative to PrepNexus. The ZIP contains the fi
 - [x] **Phase 8** — Check unit and topic coverage.
 - [x] **Phase 9** — Rank questions with and without past papers.
 - [x] **Phase 10** — Generate a complete guide in both modes.
-- [ ] **Phase 11** — Inspect PDF and DOCX exports.
+- [x] **Phase 11** — Inspect PDF and DOCX exports.
 - [ ] **Phase 12** — Test cited follow-up answers.
 - [ ] **Phase 13** — Connect React screens to FastAPI.
 - [ ] **Phase 14** — Run end-to-end checks before deployment.

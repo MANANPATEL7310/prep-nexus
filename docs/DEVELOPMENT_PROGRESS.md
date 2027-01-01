@@ -113,8 +113,16 @@ Two Modal models:
 - **Step 10.5:** Offline `tests/test_generation.py` + migration `0007` SQL verification.
 - **Tests:** `pytest` across all 10 backend test modules → **47/47 passed in `5.07s`**.
 
+## Completed & Unit-Verified — Phase 11: PDF & DOCX Rendering + Exports (2027-01-01, branch `feat/phase-11-rendering-and-exports`)
+- **Step 11.1 (`c7b238e`):** Installed `reportlab 4.5.1` (`pip check` clean) and added `rendering/diagrams/mermaid_renderer.py` (syntax validation, content-hash caching, rendering timeouts, priority: `mmdc` → Graphviz → Pillow structured `StructuredDiagramSpec` fallback → text fallback; never assumes Pillow parses arbitrary Mermaid).
+- **Step 11.2 (`0f51623`):** Added shared `rendering/document_assembler.py` (Concept guides, Q&A guides, and Important Questions exports; R2 figure fetching, deduped References, parsed headings/tables/math/code/callouts) plus `templates/guide.html` & `templates/print.css` kept for HTML previews & future WeasyPrint.
+- **Step 11.3 (`e6b066a`):** Added ReportLab Platypus `rendering/pdf_renderer.py` (cover page, TOC, unit/topic hierarchy, running headers/footers & `Page X of Y`, `repeatRows=1` tables, `KeepTogether` figures+captions, wrapped code & math blocks) and `python-docx` `rendering/docx_renderer.py`.
+- **Step 11.4 (`4138712`):** Added `api/v1/exports.py` (`POST /guides/{id}/export`, `GET /guides/{id}/exports/{fmt}/download-url`, `POST /workspaces/{id}/questions/export`) storing files privately in R2 (LLM-free, Modal CPU ready).
+- **Step 11.5:** Offline `tests/test_rendering.py` (diagram validation/cache/fallback, PDF/DOCX exports, R2 keys, isolation `403`, and **25–50 page mixed-content stress render**).
+- **Tests:** `pytest` across all 11 backend test modules → **50/50 passed in `5.50s`**.
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase for `0007_phase10_generation`.
-- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run heavy ingestion/generation off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
+- Run live `alembic upgrade head` against Supabase if `0007_phase10_generation` is not yet applied (Phase 11 required **no** new DB migration).
+- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run heavy ingestion, generation, and PDF/DOCX rendering off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 11 — PDF & DOCX Rendering (`rendering/document_assembler.py`, `diagrams/mermaid_renderer.py`, `templates/guide.html`, `templates/print.css`, `pdf_renderer.py`, `docx_renderer.py`, `api/v1/exports.py`).
+- **Next phase:** Phase 12 — Cited Follow-up Study Assistant Chatbot (`models/conversation.py`, migration `0008`, `chatbot/query_rewriting.py`, `response_generator.py`, `chat_service.py`, `prompts/chat.md`, `api/v1/chat.py`).
