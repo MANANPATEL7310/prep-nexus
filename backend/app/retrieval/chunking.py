@@ -111,18 +111,24 @@ def _finalize_chunk(
 ) -> ChunkDraft:
     body_parts = [p.text for p in pieces if p.text]
     body = "\n\n".join(body_parts).strip()
-    if heading_path and (not body_parts or not body.startswith(heading_path.split(" > ")[-1])):
-        content = f"[{heading_path}]\n{body}" if body else f"[{heading_path}]"
-    else:
-        content = body
-
     pages = [p.page_number for p in pieces if p.page_number is not None]
     page_start = min(pages) if pages else None
     page_end = max(pages) if pages else None
 
     element_ids = list(dict.fromkeys(p.ir_element_id for p in pieces))
     asset_keys = list(dict.fromkeys(p.asset_key for p in pieces if p.asset_key))
-    search_text = " ".join(part for part in [heading_path or "", body] if part).strip()
+
+    if heading_path and (not body_parts or not body.startswith(heading_path.split(" > ")[-1])):
+        content = f"[{heading_path}]\n{body}" if body else f"[{heading_path}]"
+    else:
+        content = body
+
+    # Visual-only chunk without caption/vision text still needs non-empty text for embeddings
+    if not content.strip():
+        page_label = f"page {page_start}" if page_start is not None else "document"
+        content = f"[Visual figure on {page_label}: {len(asset_keys)} extracted image(s)]"
+
+    search_text = " ".join(part for part in [heading_path or "", body] if part).strip() or content
     word_count = _count_words(content)
 
     return ChunkDraft(

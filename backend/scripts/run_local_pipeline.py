@@ -144,6 +144,7 @@ def run_demo(
     live_ai: bool,
     run_vision: bool,
     subject_name: str,
+    resume: bool = False,
 ) -> int:
     if not input_file.is_file():
         print(f"ERROR: File not found: {input_file}")
@@ -152,7 +153,7 @@ def run_demo(
     t0 = time.perf_counter()
     output_dir.mkdir(parents=True, exist_ok=True)
     db_path = output_dir / "demo_state.db"
-    if db_path.exists():
+    if not resume and db_path.exists():
         db_path.unlink()
 
     engine = build_engine(f"sqlite:///{db_path}")
@@ -178,53 +179,56 @@ def run_demo(
     print(f"Output dir : {output_dir.resolve()}\n")
 
     with SessionLocal() as db:
-        db.add(Profile(id=owner_id, email="demo@prepnexus.local", display_name="Demo Student"))
-        db.add(Workspace(id=ws_id, owner_id=owner_id, subject_name=subject_name))
-        db.add(
-            Document(
-                id=doc_id,
+        if resume and db.get(Workspace, ws_id) is not None and db.get(Document, doc_id) is not None:
+            print("[1/5] Ingestion SKIPPED (--resume reusing existing elements & vision cache!)")
+        else:
+            db.add(Profile(id=owner_id, email="demo@prepnexus.local", display_name="Demo Student"))
+            db.add(Workspace(id=ws_id, owner_id=owner_id, subject_name=subject_name))
+            db.add(
+                Document(
+                    id=doc_id,
+                    workspace_id=ws_id,
+                    owner_id=owner_id,
+                    filename=input_file.name,
+                    file_type=file_type,
+                    mime_type=_guess_mime(file_type),
+                    role="faculty_material",
+                    status="uploaded",
+                    object_key=obj_key,
+                    size_bytes=len(file_bytes),
+                    sha256=file_sha,
+                )
+            )
+            job = job_repo.create_job(
+                db,
                 workspace_id=ws_id,
                 owner_id=owner_id,
-                filename=input_file.name,
-                file_type=file_type,
-                mime_type=_guess_mime(file_type),
-                role="faculty_material",
-                status="uploaded",
-                object_key=obj_key,
-                size_bytes=len(file_bytes),
-                sha256=file_sha,
+                document_id=doc_id,
+                job_type="ingestion",
+                run_vision=bool(live_ai and run_vision),
             )
-        )
-        job = job_repo.create_job(
-            db,
-            workspace_id=ws_id,
-            owner_id=owner_id,
-            document_id=doc_id,
-            job_type="ingestion",
-            run_vision=bool(live_ai and run_vision),
-        )
-        db.commit()
+            db.commit()
 
-        # 1. Ingestion (Phases 2 + 6)
-        claimed = job_repo.claim_next_pending_job(db, worker_id="local-demo", job_type="ingestion")
-        assert claimed is not None
-        db.commit()
-        ing_job = run_ingestion_job(
-            db,
-            storage,
-            job=claimed[0],
-            attempt=claimed[1],
-            ai_gateway=gateway if live_ai else None,  # type: ignore[arg-type]
-        )
-        if ing_job.status != "completed":
-            print(f"FAIL ingestion: {ing_job.error_code} — {ing_job.error_message}")
-            return 1
-        cp = ing_job.checkpoint_json or {}
-        print(
-            f"[1/5] Ingestion OK      | pages={cp.get('page_count')} "
-            f"elements={cp.get('persisted_element_count')} assets={len(cp.get('uploaded_assets') or {})} "
-            f"vision={cp.get('vision_counts')}"
-        )
+            # 1. Ingestion (Phases 2 + 6)
+            claimed = job_repo.claim_next_pending_job(db, worker_id="local-demo", job_type="ingestion")
+            assert claimed is not None
+            db.commit()
+            ing_job = run_ingestion_job(
+                db,
+                storage,
+                job=claimed[0],
+                attempt=claimed[1],
+                ai_gateway=gateway if live_ai else None,  # type: ignore[arg-type]
+            )
+            if ing_job.status != "completed":
+                print(f"FAIL ingestion: {ing_job.error_code} — {ing_job.error_message}")
+                return 1
+            cp = ing_job.checkpoint_json or {}
+            print(
+                f"[1/5] Ingestion OK      | pages={cp.get('page_count')} "
+                f"elements={cp.get('persisted_element_count')} assets={len(cp.get('uploaded_assets') or {})} "
+                f"vision={cp.get('vision_counts')}"
+            )
 
         # 2. Indexing + Topics & Coverage (Phases 7 + 8)
         kb = build_workspace_knowledge(
@@ -317,6 +321,7 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=Path("local_data/pipeline_demo"), help="Git-ignored output folder.")
     parser.add_argument("--live-ai", action="store_true", help="Call live Modal Qwen3-Embedding + Qwen3.5-9B (from backend/.env).")
     parser.add_argument("--run-vision", action="store_true", help="Enable vision descriptions (only with --live-ai; capped at 15 figures).")
+    parser.add_argument("--resume", action="store_true", help="Reuse existing demo_state.db ingestion & vision results.")
     args = parser.parse_args()
     return run_demo(
         args.input_file,
@@ -324,6 +329,7 @@ def main() -> int:
         live_ai=args.live_ai,
         run_vision=args.run_vision,
         subject_name=args.subject,
+        resume=args.resume,
     )
 
 

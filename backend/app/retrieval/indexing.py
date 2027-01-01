@@ -55,11 +55,15 @@ def index_document_chunks(
         .scalars()
         .all()
     )
-    drafts = build_chunks_from_elements(
-        elements,
-        max_words=max_words,
-        overlap_elements=overlap_elements,
-    )
+    drafts = [
+        d
+        for d in build_chunks_from_elements(
+            elements,
+            max_words=max_words,
+            overlap_elements=overlap_elements,
+        )
+        if d.content and d.content.strip()
+    ]
     if not drafts:
         vec_repo.upsert_document_chunks(
             db,
