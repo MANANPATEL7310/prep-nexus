@@ -84,6 +84,7 @@ class FakeKnowledgeGateway:
         self.llm_calls += 1
         self.prefer_groq_flags.append(prefer_groq)
         user_text = messages[-1].content
+        assert isinstance(user_text, str)
         lines = [ln.split(":", 1)[1].strip() for ln in user_text.splitlines() if ":" in ln]
         a, b = lines[0], lines[1]
         merge = self.llm_merge_map.get((a, b), self.llm_merge_map.get((b, a), False))

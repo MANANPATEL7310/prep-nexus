@@ -1,6 +1,6 @@
 """Extract candidate units and topics from syllabus and faculty-material elements."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import re
 
@@ -81,7 +81,7 @@ def _split_syllabus_items(text: str) -> list[str]:
 
 def extract_candidate_topics(
     documents: Sequence[Document],
-    elements_by_doc: dict[str, Sequence[ORMElement]],
+    elements_by_doc: Mapping[str, Sequence[ORMElement]],
 ) -> tuple[list[CandidateTopic], bool]:
     """Return (candidate_topics, has_syllabus) preserving provenance and unit structure."""
     syllabus_docs = [d for d in documents if d.role == "syllabus" and d.status != "deleted"]

@@ -1,6 +1,6 @@
 """Deterministic-first topic normalization with embedding similarity, caching, and optional LLM."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import json
 import math
@@ -216,7 +216,7 @@ def _ask_llm_pair(
     parsed: dict[str, Any] = json.loads(match.group(0))
     should_merge = bool(parsed.get("merge", False))
     canonical = parsed.get("canonical")
-    canonical_str = str(canonical).strip()[:240] if isinstance(canonical, str) and canonical.strip() else None
+    canonical_str = canonical.strip()[:240] if isinstance(canonical, str) and canonical.strip() else None
     reason = str(parsed.get("reason") or f"llm:{res.provider}")[:300]
     return should_merge, canonical_str, reason
 
@@ -224,7 +224,7 @@ def _ask_llm_pair(
 def normalize_topics(
     candidates: Sequence[CandidateTopic],
     *,
-    topic_embeddings: dict[str, Sequence[float]] | None = None,
+    topic_embeddings: Mapping[str, Sequence[float]] | None = None,
     cached_decisions: dict[tuple[str, str], CachedDecision] | None = None,
     use_llm: bool = False,
     ai_gateway: AIGateway | None = None,

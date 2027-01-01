@@ -52,7 +52,7 @@ def _section_elements_by_heading(
                 continue
             if el.element_type == "heading":
                 raw_lvl = (el.metadata_json or {}).get("heading_level")
-                lvl = int(raw_lvl) if isinstance(raw_lvl, int) and 1 <= raw_lvl <= 6 else 1
+                lvl = raw_lvl if isinstance(raw_lvl, int) and 1 <= raw_lvl <= 6 else 1
                 while stack and stack[-1][0] >= lvl:
                     stack.pop()
                 stack.append((lvl, el.ir_element_id))
