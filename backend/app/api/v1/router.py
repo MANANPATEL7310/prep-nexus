@@ -2,7 +2,16 @@
 
 from fastapi import APIRouter
 
-from backend.app.api.v1 import auth, documents, generation, jobs, questions, topics, workspaces
+from backend.app.api.v1 import (
+    auth,
+    documents,
+    exports,
+    generation,
+    jobs,
+    questions,
+    topics,
+    workspaces,
+)
 
 api_router = APIRouter()
 
@@ -19,3 +28,4 @@ api_router.include_router(jobs.router)
 api_router.include_router(topics.router)
 api_router.include_router(questions.router)
 api_router.include_router(generation.router)
+api_router.include_router(exports.router)
