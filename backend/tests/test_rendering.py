@@ -215,7 +215,7 @@ def test_guide_and_questions_export_to_private_r2_and_isolate_users(env) -> None
     # Verify readable PDF with pymupdf
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as pdf_doc:
         assert pdf_doc.page_count >= 3  # cover + TOC + content (+ references)
-        all_text = "\n".join(page.get_text() for page in pdf_doc)
+        all_text = "\n".join(str(page.get_text()) for page in pdf_doc)
         assert "TCP Three-Way Handshake" in all_text
         assert "cn_slides.pdf" in all_text
 
@@ -286,7 +286,7 @@ def test_mixed_content_30_page_stress_render() -> None:
 
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as pdf_doc:
         assert 25 <= pdf_doc.page_count <= 70, f"Unexpected page count: {pdf_doc.page_count}"
-        assert "Topic 29" in "\n".join(p.get_text() for p in pdf_doc)
+        assert "Topic 29" in "\n".join(str(p.get_text()) for p in pdf_doc)
 
     docx_obj = DocxDocument(BytesIO(docx_bytes))
     assert any("Topic 29" in p.text for p in docx_obj.paragraphs)

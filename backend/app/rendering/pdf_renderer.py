@@ -5,12 +5,12 @@ import re
 import textwrap
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import cm, inch
-from reportlab.pdfgen import canvas as pdf_canvas
-from reportlab.platypus import (
+from reportlab.lib import colors  # type: ignore[import-untyped]
+from reportlab.lib.pagesizes import A4  # type: ignore[import-untyped]
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet  # type: ignore[import-untyped]
+from reportlab.lib.units import cm, inch  # type: ignore[import-untyped]
+from reportlab.pdfgen import canvas as pdf_canvas  # type: ignore[import-untyped]
+from reportlab.platypus import (  # type: ignore[import-untyped]
     HRFlowable,
     Image as RLImage,
     KeepTogether,
@@ -69,7 +69,7 @@ class _NumberedCanvas(pdf_canvas.Canvas):
 
     def showPage(self) -> None:
         self._saved_page_states.append(dict(self.__dict__))
-        self._startPage()
+        self._startPage()  # type: ignore[attr-defined]
 
     def save(self) -> None:
         total_pages = len(self._saved_page_states)
@@ -80,7 +80,7 @@ class _NumberedCanvas(pdf_canvas.Canvas):
         super().save()
 
     def _draw_header_footer(self, total_pages: int) -> None:
-        page_num = self._pageNumber
+        page_num = self.getPageNumber()
         if page_num == 1:
             return
         w, h = A4
