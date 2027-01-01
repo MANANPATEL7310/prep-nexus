@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     groq_model_reasoning: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: float = 60.0
 
+    # Document ingestion & background jobs (Phase 6)
+    ingestion_run_vision: bool = False
+    ingestion_max_vision_figures: int = 15
+    ingestion_max_attempts: int = 3
+    ingestion_stale_seconds: int = 600
+
     @property
     def resolved_modal_text_url(self) -> str:
         return (self.modal_text_url or self.modal_multimodal_url).strip().rstrip("/")
