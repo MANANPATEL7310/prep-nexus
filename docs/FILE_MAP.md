@@ -29,7 +29,7 @@ Start with phase 1. Every path is relative to PrepNexus. The ZIP contains the fi
 - [x] **Phase 2** — Produce Document IR from local samples.
 - [x] **Phase 3** — Verify user and workspace isolation.
 - [x] **Phase 4** — Upload private files with quota checks.
-- [ ] **Phase 5** — Test backend provider clients.
+- [x] **Phase 5** — Test backend provider clients.
 - [ ] **Phase 6** — Resume interrupted ingestion jobs.
 - [ ] **Phase 7** — Find cited chunks from multiple files.
 - [ ] **Phase 8** — Check unit and topic coverage.

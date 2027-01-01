@@ -61,7 +61,17 @@ Two Modal models:
 - **Documents API (`api/v1/documents.py`):** `/storage/usage`, `/workspaces/{id}/documents/upload-url`, `/workspaces/{id}/documents`, `/workspaces/{id}/documents/reorder-paper`, `/documents/{id}/confirm`, `/documents/{id}/download-url`, `DELETE /documents/{id}`.
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py -v` → **24/24 passed in `3.30s`** (fake in-memory R2 covering isolation, SHA-256 dedup `409`, warning/block `507`, failed confirm releasing bytes, and exam photo reordering).
 
+## Completed & Unit-Verified — Phase 5: AI Provider Integration (2027-01-01, branch `feat/phase-5-ai-providers`)
+- **Step 5.1 (`fb5e5e6`):** `schemas/inference.py`, Modal/Groq settings & `resolved_modal_text_url`/`resolved_modal_vision_url` in `config.py`, updated `backend/.env.example` with `MODAL_MULTIMODAL_URL` + optional `GROQ_*`.
+- **Step 5.2 (`045b2e2`):** `ModalEmbeddingClient` (`providers/modal/embedding_client.py`) with auto-batching (≤16), 512-dim/finite/L2 validation, retries on `429`/`5xx`, no retry on `401`.
+- **Step 5.3 (`c371bdc`):** `ModalTextClient` (vLLM OpenAI-compatible, `303` redirect handling, thinking-mode `max_tokens >= 2048` & empty-content guard, async `generate_batch` semaphore=4) + `ModalVisionClient` (base64 data URI, `max_tokens=1200` default).
+- **Step 5.4 (`980e8d6`):** Optional `GroqClient` (`openai/gpt-oss-20b` fast / `openai/gpt-oss-120b` reasoning, single `GROQ_API_KEY`, typed `429` rate-limit error).
+- **Step 5.5 (`093c411`):** `AIGateway` (task routing, automatic Groq → Modal fallback on `429`/outage, `model_usage` DB logging) + `scripts/check_models.py` CLI.
+- **Step 5.6:** `tests/test_providers.py` offline test suite covering batching, bad dims/NaN/norm, `401`, thinking guard, async batch, vision base64, Groq `429` fallback, and `model_usage` logging.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py -v` → **30/30 passed in `4.31s`**.
+- **Phase 4 live verification (recorded):** `alembic upgrade head` succeeded on Supabase (`0001_phase3_init -> 0002_phase4_storage`); live R2 smoke test on `prepnexus-private` passed (`PUT 200`, `HEAD` 26 bytes, `GET 200 match=True`, `DELETE` confirmed gone).
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase for `0002_phase4_storage` and run a quick live R2 presigned-URL smoke test.
-- Optional housekeeping: record final Modal Phase 1B credit delta, pin `MULTIMODAL_MODEL_REVISION` SHA, rotate temporary proxy token if pending.
-- **Next phase:** Phase 5 — AI Provider Integration (`providers/modal/`, `ai_gateway.py`, optional Groq client, `scripts/check_models.py`, `tests/test_providers.py`)
+- Copy `MODAL_EMBED_URL`, `MODAL_MULTIMODAL_URL`, `MODAL_KEY`, `MODAL_SECRET` into `backend/.env` (+ optional `GROQ_API_KEY`) and run `.venv/bin/python -m backend.scripts.check_models embed|groq|modal-text`.
+- Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
+- **Next phase:** Phase 6 — Document Processing Integration (`element.py`, `job.py`, `job_repository.py`, `job_service.py`, `vision_analysis.py`, `ingestion_pipeline.py`, `worker.py`, resumable jobs!)
