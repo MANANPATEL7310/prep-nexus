@@ -43,12 +43,34 @@ class Settings(BaseSettings):
     r2_storage_warn_bytes: int = 8 * 1024 * 1024 * 1024    # 8 GiB warning threshold
     r2_storage_limit_bytes: int = 9 * 1024 * 1024 * 1024   # 9 GiB hard upload stop
 
-    # Modal endpoints (Phase 5 — optional during Phase 3)
+    # Modal endpoints (Phase 5)
     modal_embed_url: str = ""
-    modal_text_url: str = ""
-    modal_vision_url: str = ""
+    modal_multimodal_url: str = ""
+    modal_text_url: str = ""    # Optional override if text is ever split out
+    modal_vision_url: str = ""  # Optional override if vision is ever split out
+    modal_multimodal_model: str = "qwen3.5-9b"
     modal_key: str = ""
     modal_secret: str = ""
+    modal_embedding_batch_size: int = 16
+    modal_multimodal_concurrency: int = 4
+    modal_max_retries: int = 2
+    modal_embed_timeout_seconds: float = 180.0
+    modal_multimodal_timeout_seconds: float = 600.0
+
+    # Optional Groq hosted inference API (lightweight chat / classification)
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model_fast: str = "openai/gpt-oss-20b"
+    groq_model_reasoning: str = "openai/gpt-oss-120b"
+    groq_timeout_seconds: float = 60.0
+
+    @property
+    def resolved_modal_text_url(self) -> str:
+        return (self.modal_text_url or self.modal_multimodal_url).strip().rstrip("/")
+
+    @property
+    def resolved_modal_vision_url(self) -> str:
+        return (self.modal_vision_url or self.modal_multimodal_url).strip().rstrip("/")
 
     @property
     def cors_origin_list(self) -> list[str]:
