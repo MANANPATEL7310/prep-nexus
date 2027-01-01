@@ -122,7 +122,7 @@ class R2Client:
         try:
             meta = self._client.head_object(Bucket=self.bucket, Key=object_key)
         except ClientError as exc:
-            code = str(exc.response.get("Error", {}).get("Code", ""))
+            code = exc.response.get("Error", {}).get("Code", "")
             if code in ("404", "NoSuchKey", "NotFound"):
                 return None
             raise

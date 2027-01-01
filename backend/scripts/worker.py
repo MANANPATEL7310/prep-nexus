@@ -17,7 +17,7 @@ import time
 
 from backend.app.core.config import get_settings
 from backend.app.core.logging import get_logger
-from backend.app.database.session import SessionLocal
+from backend.app.database.session import get_session_factory
 from backend.app.pipelines.ingestion_pipeline import run_ingestion_job
 from backend.app.providers.storage.r2_client import get_r2_client
 from backend.app.repositories import job_repository as job_repo
@@ -36,7 +36,7 @@ def run_once(
 ) -> bool:
     """Claim and process a single pending job. Returns True if a job was processed."""
     settings = get_settings()
-    db = SessionLocal()
+    db = get_session_factory()()
     try:
         claimed = job_repo.claim_next_pending_job(
             db,

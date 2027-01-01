@@ -79,7 +79,7 @@ def enqueue_document_ingestion(
         )
 
     effective_vision = (
-        settings.ingestion_run_vision if run_vision is None else bool(run_vision)
+        settings.ingestion_run_vision if run_vision is None else run_vision
     )
     job = job_repo.create_job(
         db,
