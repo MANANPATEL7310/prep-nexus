@@ -8,7 +8,7 @@
 - [x] **Phase 5** — Test backend provider clients.
 - [x] **Phase 6** — Resume interrupted ingestion jobs.
 - [x] **Phase 7** — Find cited chunks from multiple files.
-- [ ] **Phase 8** — Check unit and topic coverage.
+- [x] **Phase 8** — Check unit and topic coverage.
 - [ ] **Phase 9** — Rank questions with and without past papers.
 - [ ] **Phase 10** — Generate a complete guide in both modes.
 - [ ] **Phase 11** — Inspect PDF and DOCX exports.

@@ -89,8 +89,16 @@ Two Modal models:
 - **Step 7.5:** Fixed consecutive heading stacking (`chunking.py`) and keyword tie-break (`hybrid_search.py`), added offline `tests/test_retrieval.py`, verified migration `0004` SQL.
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py backend/tests/test_ingestion.py backend/tests/test_retrieval.py -v` → **38/38 passed in `4.25s`**.
 
+## Completed & Unit-Verified — Phase 8: Knowledge & Topic Organization (2027-01-01, branch `feat/phase-8-knowledge-and-topics`)
+- **Step 8.1 (`33531bb`):** Added `Topic`, `TopicSource`, and `TopicNormalizationDecision` models, Alembic migration `0005_phase8_topics`, `schemas/topic.py`, `prompts/topics.md`, and config (`COVERAGE_MIN_WORDS=60`, `TOPIC_NORM_USE_LLM=false`).
+- **Step 8.2 (`326c988`):** `knowledge/topic_extraction.py` (syllabus units/lists + faculty headings) and `knowledge/topic_normalization.py` (deterministic-first, conflicting qualifier guards, embedding similarity reuse, optional Groq-preferred LLM ONLY for ambiguous pairs, cached decisions, original names preserved as aliases).
+- **Step 8.3 (`338eb18`):** `knowledge/topic_mapping.py` (unique faculty elements + chunks + visuals/tables), `knowledge/coverage_analysis.py` (`COVERED` / `THIN` / `VISUAL_ONLY` / `MISSING` heuristic excluding duplicates, headers/footers, and chunk overlap), and `repositories/topic_repository.py`.
+- **Step 8.4 (`df8cdb5`):** `pipelines/knowledge_pipeline.py` (optional Phase 7 indexing + pooled existing chunk embeddings + idempotent topic rebuild) and `api/v1/topics.py` (`GET /workspaces/{id}/topics`, `POST /workspaces/{id}/knowledge/build`).
+- **Step 8.5:** Fixed `Topic.name` assignment order in `topic_repository.py`, added offline `tests/test_topics.py`, verified migration `0005` SQL.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py backend/tests/test_ingestion.py backend/tests/test_retrieval.py backend/tests/test_topics.py -v` → **42/42 passed in `4.30s`**.
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase for `0004_phase7_chunks` (inside `backend/`: `../.venv/bin/python -m alembic upgrade head`).
+- Run live `alembic upgrade head` against Supabase for `0004_phase7_chunks` & `0005_phase8_topics` (inside `backend/`: `../.venv/bin/python -m alembic upgrade head`).
 - **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run `backend/app/pipelines/ingestion_pipeline.py` off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 8 — Knowledge & Topic Organization (`models/topic.py`, `knowledge/topic_extraction.py`, `topic_normalization.py`, `topic_mapping.py`, `coverage_analysis.py`, `pipelines/knowledge_pipeline.py`, `api/v1/topics.py`).
+- **Next phase:** Phase 9 — Past Exam Paper Analysis & Important Questions (`models/question.py`, `exam_analysis/paper_parser.py`, `question_mapping.py`, `priority_scoring.py`, `important_questions.py`, `pipelines/exam_pipeline.py`, `api/v1/questions.py`).
