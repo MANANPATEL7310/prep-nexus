@@ -18,8 +18,10 @@ import time
 from backend.app.core.config import get_settings
 from backend.app.core.logging import get_logger
 from backend.app.database.session import get_session_factory
+from backend.app.pipelines.generation_pipeline import run_generation_pipeline
 from backend.app.pipelines.ingestion_pipeline import run_ingestion_job
 from backend.app.providers.storage.r2_client import get_r2_client
+from backend.app.repositories import generation_repository as gen_repo
 from backend.app.repositories import job_repository as job_repo
 
 logger = get_logger(__name__)
@@ -32,7 +34,7 @@ def _default_worker_id() -> str:
 def run_once(
     *,
     worker_id: str,
-    job_type: str | None = "ingestion",
+    job_type: str | None = None,
 ) -> bool:
     """Claim and process a single pending job. Returns True if a job was processed."""
     settings = get_settings()
@@ -69,6 +71,28 @@ def run_once(
                 result.stage,
                 result.progress_percent,
             )
+        elif job.job_type == "generation":
+            guide_id = str((job.checkpoint_json or {}).get("guide_id") or "")
+            guide = gen_repo.get_guide_by_id(db, guide_id) if guide_id else None
+            if guide is None:
+                job_repo.mark_job_failed(
+                    db,
+                    job,
+                    attempt,
+                    error_code="guide_not_found",
+                    error_message=f"StudyGuide '{guide_id}' not found for generation job.",
+                    retryable=False,
+                )
+                db.commit()
+            else:
+                res_guide = run_generation_pipeline(db, guide=guide, job=job, attempt=attempt)
+                logger.info(
+                    "Finished generation job=%s guide=%s status=%s tokens=%s",
+                    job.id,
+                    res_guide.id,
+                    res_guide.status,
+                    res_guide.tokens_used,
+                )
         else:
             job_repo.mark_job_failed(
                 db,
@@ -106,8 +130,8 @@ def main() -> int:
     parser.add_argument(
         "--job-type",
         type=str,
-        default="ingestion",
-        help="Filter claimed jobs by job_type (default: ingestion).",
+        default=None,
+        help="Optional job_type filter (ingestion, generation). Omit to claim any queued job.",
     )
     args = parser.parse_args()
 
