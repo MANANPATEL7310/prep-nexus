@@ -48,13 +48,20 @@ Two Modal models:
 - **Step 2.6:** DOCX parser (`python-docx 1.2.0`, body-order paragraphs/tables/lists/captions/images) + LibreOffice converter (`office_converter.py`, verified with `LibreOffice 26.8.4.1`) for legacy `.ppt → .pptx` and automatic slide PNG rendering for grouped/multi-connector PPTX diagrams.
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py -v` → **17/17 passed in `3.21s`** (including live Tesseract OCR and live LibreOffice rendering).
 
-## Completed & Unit-Verified — Phase 3: Backend Foundation (2027-01-01, branch `feat/phase-3-backend-foundation`)
+## Completed & Verified — Phase 3: Backend Foundation (2027-01-01, merged to `main` at `3f835e5`)
 - **Step 3.1 (`4fe1f10`):** Core `config.py` (normalizes `postgresql://` → `postgresql+psycopg://`), safe `logging.py`, consistent JSON `exceptions.py`, SQLAlchemy `base.py`/`session.py`, `alembic.ini`, `migrations/env.py`, and `script.py.mako`.
-- **Step 3.2 (`0a37f13`):** `Profile` (Google OAuth synced fields: `email`, `display_name`, `avatar_url`, `auth_provider`) and `Workspace` models, Pydantic v2 schemas, owner-scoped repository & service, and initial Alembic migration `0001_phase3_init` (enables `pgvector` extension + creates `profiles` & `workspaces`; verified `upgrade → downgrade → upgrade`).
-- **Step 3.3:** JWKS/ES256+RS256 Supabase JWT verification (`security.py`, supports Google OAuth & key rotation refresh), FastAPI `main.py`, `/api/v1/health`, `/api/v1/auth/me` (profile upsert), CRUD `/api/v1/workspaces`, and `tests/test_access.py`.
-- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py -v` → **20/20 passed in `2.89s`** (proves missing/expired/wrong-aud/wrong-iss → `401`, Google OAuth profile sync, and cross-student `GET`/`PATCH`/`DELETE` → `403`).
+- **Step 3.2 (`0a37f13`):** `Profile` (Google OAuth synced fields: `email`, `display_name`, `avatar_url`, `auth_provider`) and `Workspace` models, Pydantic v2 schemas, owner-scoped repository & service, and initial Alembic migration `0001_phase3_init` (enables `pgvector` extension + creates `profiles` & `workspaces`).
+- **Step 3.3 (`3f835e5`):** JWKS/ES256+RS256 Supabase JWT verification (`security.py`, supports Google OAuth & key rotation refresh), FastAPI `main.py`, `/api/v1/health`, `/api/v1/auth/me` (profile upsert), CRUD `/api/v1/workspaces`, and `tests/test_access.py`.
+- **Live verification:** `alembic upgrade head` succeeded against Supabase PostgreSQL (Session pooler `aws-1-ap-southeast-1.pooler.supabase.com:5432`); FastAPI Swagger UI (`/docs`) verified at `http://localhost:8000/docs` with 200 status codes.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py -v` → **20/20 passed in `2.89s`**.
+
+## Completed & Unit-Verified — Phase 4: Cloudflare R2 Storage & Uploads (2027-01-01, branch `feat/phase-4-storage-and-uploads`)
+- **Models & Migration (`0002_phase4_storage`):** Added `Document` (R2 object key, SHA-256, status, exam-paper grouping & `page_order`), `StorageReservation` (atomic reserve/commit/release), and `ModelUsage` (ready for Phase 5). Verified `upgrade → downgrade → upgrade`.
+- **Storage & Quota:** Private Boto3 S3v4 `R2Client` (`providers/storage/r2_client.py`), traversal-safe `storage_service.py`, `utils/hashing.py`, transactional `usage_repository.py` + `usage_service.py` (configurable `25 MiB` max file, `8 GiB` warning, `9 GiB` hard block).
+- **Documents API (`api/v1/documents.py`):** `/storage/usage`, `/workspaces/{id}/documents/upload-url`, `/workspaces/{id}/documents`, `/workspaces/{id}/documents/reorder-paper`, `/documents/{id}/confirm`, `/documents/{id}/download-url`, `DELETE /documents/{id}`.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py -v` → **24/24 passed in `3.30s`** (fake in-memory R2 covering isolation, SHA-256 dedup `409`, warning/block `507`, failed confirm releasing bytes, and exam photo reordering).
 
 ## Remaining / Next
-- **Live Supabase check:** Confirm `DATABASE_URL` in `backend/.env` uses the **Session pooler** URI (`pooler.supabase.com`) if direct IPv6 fails, then run `alembic upgrade head` against Supabase and verify `/api/v1/health` + `/auth/me` with a real Google OAuth JWT.
+- Run live `alembic upgrade head` against Supabase for `0002_phase4_storage` and run a quick live R2 presigned-URL smoke test.
 - Optional housekeeping: record final Modal Phase 1B credit delta, pin `MULTIMODAL_MODEL_REVISION` SHA, rotate temporary proxy token if pending.
-- **Next phase:** Phase 4 — Cloudflare R2 File Storage & Uploads (quota reservations, SHA-256 dedup, presigned URLs, ordered exam photos)
+- **Next phase:** Phase 5 — AI Provider Integration (`providers/modal/`, `ai_gateway.py`, optional Groq client, `scripts/check_models.py`, `tests/test_providers.py`)

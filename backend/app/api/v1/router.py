@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from backend.app.api.v1 import auth, workspaces
+from backend.app.api.v1 import auth, documents, workspaces
 
 api_router = APIRouter()
 
@@ -14,3 +14,4 @@ def health_check() -> dict[str, str]:
 
 api_router.include_router(auth.router)
 api_router.include_router(workspaces.router)
+api_router.include_router(documents.router)

@@ -32,11 +32,16 @@ class Settings(BaseSettings):
     # CORS origins allowed to call FastAPI from the browser (comma-separated)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # Cloudflare R2 (Phase 4 — optional during Phase 3)
+    # Cloudflare R2 (Phase 4)
     r2_endpoint: str = ""
     r2_bucket: str = ""
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
+    r2_region: str = "auto"
+    r2_presign_ttl_seconds: int = 900
+    max_upload_file_bytes: int = 25 * 1024 * 1024          # 25 MiB default per file
+    r2_storage_warn_bytes: int = 8 * 1024 * 1024 * 1024    # 8 GiB warning threshold
+    r2_storage_limit_bytes: int = 9 * 1024 * 1024 * 1024   # 9 GiB hard upload stop
 
     # Modal endpoints (Phase 5 — optional during Phase 3)
     modal_embed_url: str = ""
