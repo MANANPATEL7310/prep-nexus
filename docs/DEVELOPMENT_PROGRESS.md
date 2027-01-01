@@ -81,9 +81,16 @@ Two Modal models:
 - **Step 6.6:** `tests/test_ingestion.py` offline tests (auto-queue, duplicate `409`, isolation `403`, R2 figure extraction without vision, crash/resume zero duplicate elements & zero duplicate vision calls, vision filter/dedup/ranking/`skipped_cap`, permanent vs 3-attempt transient retries).
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py backend/tests/test_ingestion.py -v` → **35/35 passed**.
 
+## Completed & Unit-Verified — Phase 7: Retrieval & Indexing (2027-01-01, branch `feat/phase-7-retrieval-and-indexing`)
+- **Step 7.1 (`266fc51`):** Installed `pgvector 0.5.1`, added `DocumentChunk` (`chunks` table w/ 512-dim `Vector(512)` on PostgreSQL + JSON variant for SQLite tests, `search_text`, `content_sha256`), and Alembic migration `0004_phase7_chunks` (`HNSW` cosine + `GIN` English FTS indexes).
+- **Step 7.2 (`26fffe4`):** Section-aware `retrieval/chunking.py` (`max_words=500`, `overlap_elements=1`, keeps tables/code intact, combines consecutive headings into `heading_path`, skips header/footer noise, attaches figure `asset_keys` & `[Figure Analysis]`).
+- **Step 7.3 (`55022a3`):** Workspace-isolated `repositories/vector_repository.py` (idempotent upsert, PostgreSQL `pgvector` cosine + FTS with SQLite offline fallback, neighbor fetch).
+- **Step 7.4 (`47c2697`):** `retrieval/indexing.py` (batched `input_type="document"` embeddings with SHA-256 skip-unchanged reuse), `retrieval/hybrid_search.py` (RRF `k=60`, equal weights, exact keyword tie-break, citations), and `retrieval/context_builder.py` (token-budgeted evidence + neighbors + unique R2 figure keys).
+- **Step 7.5:** Fixed consecutive heading stacking (`chunking.py`) and keyword tie-break (`hybrid_search.py`), added offline `tests/test_retrieval.py`, verified migration `0004` SQL.
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py backend/tests/test_ingestion.py backend/tests/test_retrieval.py -v` → **38/38 passed in `4.25s`**.
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase for `0003_phase6_ingestion` (using `.venv/bin/python -m alembic upgrade head` inside `backend/`).
-- Optional local smoke test: upload a PDF/PPTX, confirm upload, run `.venv/bin/python -m backend.scripts.worker --once`, and inspect job progress + `elements` rows.
+- Run live `alembic upgrade head` against Supabase for `0004_phase7_chunks` (inside `backend/`: `../.venv/bin/python -m alembic upgrade head`).
 - **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run `backend/app/pipelines/ingestion_pipeline.py` off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 7 — Retrieval & Indexing (`models/chunk.py` w/ 512-dim `pgvector`, `retrieval/chunking.py`, `indexing.py`, `hybrid_search.py`, `context_builder.py`).
+- **Next phase:** Phase 8 — Knowledge & Topic Organization (`models/topic.py`, `knowledge/topic_extraction.py`, `topic_normalization.py`, `topic_mapping.py`, `coverage_analysis.py`, `pipelines/knowledge_pipeline.py`, `api/v1/topics.py`).
