@@ -145,8 +145,10 @@ class ModalEmbeddingClient:
                         error_code="modal_auth_failed",
                     )
                 if resp.status_code >= 400:
+                    detail = (resp.text or "").strip().replace("\n", " ")[:200]
+                    suffix = f" ({detail})" if detail else ""
                     raise ProviderResponseError(
-                        f"Modal embedding returned HTTP {resp.status_code}."
+                        f"Modal embedding returned HTTP {resp.status_code}{suffix}."
                     )
 
                 try:

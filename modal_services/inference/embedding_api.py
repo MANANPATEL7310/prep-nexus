@@ -129,6 +129,7 @@ class EmbeddingService:
             if self.has_query_prompt:
                 raw_vectors = self.model.encode(
                     cleaned_texts,
+                    batch_size=4,
                     prompt_name="query",
                     normalize_embeddings=True,
                     convert_to_numpy=True,
@@ -138,6 +139,7 @@ class EmbeddingService:
                 instructed = [f"{DEFAULT_QUERY_INSTRUCTION}{t}" for t in cleaned_texts]
                 raw_vectors = self.model.encode(
                     instructed,
+                    batch_size=4,
                     normalize_embeddings=True,
                     convert_to_numpy=True,
                     show_progress_bar=False,
@@ -145,6 +147,7 @@ class EmbeddingService:
         else:
             raw_vectors = self.model.encode(
                 cleaned_texts,
+                batch_size=4,
                 normalize_embeddings=True,
                 convert_to_numpy=True,
                 show_progress_bar=False,
