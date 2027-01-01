@@ -69,7 +69,12 @@ def fuse_rrf(
     name_map = filenames or {}
     ranked_ids = sorted(
         scores.keys(),
-        key=lambda cid: (-scores[cid], -(sem_score.get(cid, -1.0)), -(kw_score.get(cid, -1.0)), cid),
+        key=lambda cid: (
+            -scores[cid],
+            -(kw_score.get(cid, 0.0)),
+            -(sem_score.get(cid, -1.0)),
+            cid,
+        ),
     )
 
     hits: list[HybridSearchHit] = []

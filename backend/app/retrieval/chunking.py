@@ -188,9 +188,14 @@ def build_chunks_from_elements(
             title = (el.text or "").strip()
             if not title:
                 continue
-            # Flush previous section before updating heading hierarchy
-            if current_pieces:
+            # Only flush previous section if it already has non-heading body content.
+            # Consecutive headings (e.g. H1 -> H2) combine into a single heading_path!
+            has_body = any(p.element_type != "heading" for p in current_pieces)
+            if current_pieces and has_body:
                 _flush(keep_overlap=False)
+            elif current_pieces:
+                current_pieces = []
+                current_words = 0
             raw_level = (el.metadata_json or {}).get("heading_level")
             level = int(raw_level) if isinstance(raw_level, int) and 1 <= raw_level <= 6 else 1
             while heading_stack and heading_stack[-1][0] >= level:
