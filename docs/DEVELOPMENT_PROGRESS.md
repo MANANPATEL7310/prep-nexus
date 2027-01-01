@@ -71,8 +71,19 @@ Two Modal models:
 - **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py -v` → **30/30 passed in `4.31s`**.
 - **Phase 4 live verification (recorded):** `alembic upgrade head` succeeded on Supabase (`0001_phase3_init -> 0002_phase4_storage`); live R2 smoke test on `prepnexus-private` passed (`PUT 200`, `HEAD` 26 bytes, `GET 200 match=True`, `DELETE` confirmed gone).
 
+## Completed & Unit-Verified — Phase 6: Document Processing Integration (2027-01-01, branch `feat/phase-6-ingestion-pipeline`)
+- **Modal CPU note (`bfb53a2`):** Recorded production requirement to run heavy ingestion (LibreOffice, Tesseract OCR, OpenCV, PyMuPDF) on a **Modal CPU worker** (`2` CPU, `2–4 GiB` RAM, `min_containers=0`) off Render's 512 MB RAM backend.
+- **Step 6.1 (`70bbb60`):** `DocumentElement` (`elements`), `ProcessingJob` (`jobs`), `JobAttempt` (`job_attempts`), Alembic migration `0003_phase6_ingestion`, `schemas/job.py`, and ingestion config (`INGESTION_RUN_VISION=false`, `INGESTION_MAX_VISION_FIGURES=15`, `INGESTION_MAX_ATTEMPTS=3`, `INGESTION_STALE_SECONDS=600`).
+- **Step 6.2 (`6678127`):** `repositories/job_repository.py` (atomic `SKIP LOCKED` claim, stale job recovery, checkpoint merge, transient-only auto-retry) and `services/job_service.py` (owner isolation, duplicate active job `409`, retry rules).
+- **Step 6.3 (`143a962`):** `prompts/vision.md` and `document_intelligence/vision_analysis.py` (size/aspect irrelevance filter, SHA-256 dedup, workspace cache reuse, priority ranking, configurable `15`-figure cap with overflow marked `skipped_cap`).
+- **Step 6.4 (`c8c6a39`):** Stateless Modal-CPU-ready `pipelines/ingestion_pipeline.py` (R2 byte helpers, `workspaces/{workspace_id}/documents/{document_id}/assets/{sha256}.png` private R2 uploads, idempotent `elements` upsert, temp dir cleanup, checkpointed resume).
+- **Step 6.5 (`53c978f`):** `api/v1/jobs.py` (`/workspaces/{id}/jobs`, `/jobs/{id}`, `/jobs/{id}/retry`, `/documents/{id}/process`), auto-queue after `/documents/{id}/confirm`, and local CLI worker `scripts/worker.py` (`--once` & polling).
+- **Step 6.6:** `tests/test_ingestion.py` offline tests (auto-queue, duplicate `409`, isolation `403`, R2 figure extraction without vision, crash/resume zero duplicate elements & zero duplicate vision calls, vision filter/dedup/ranking/`skipped_cap`, permanent vs 3-attempt transient retries).
+- **Tests:** `pytest backend/tests/test_document_ir.py backend/tests/test_parsers.py backend/tests/test_access.py backend/tests/test_storage.py backend/tests/test_providers.py backend/tests/test_ingestion.py -v` → **35/35 passed**.
+
 ## Remaining / Next
-- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run heavy document ingestion (`backend/app/pipelines/ingestion_pipeline.py`) off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
+- Run live `alembic upgrade head` against Supabase for `0003_phase6_ingestion` (using `.venv/bin/python -m alembic upgrade head` inside `backend/`).
+- Optional local smoke test: upload a PDF/PPTX, confirm upload, run `.venv/bin/python -m backend.scripts.worker --once`, and inspect job progress + `elements` rows.
+- **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run `backend/app/pipelines/ingestion_pipeline.py` off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Active phase:** Phase 6 — Document Processing Integration (`feat/phase-6-ingestion-pipeline`)
-  - Local dev defaults: `INGESTION_RUN_VISION=false`, `INGESTION_MAX_VISION_FIGURES=15`, `INGESTION_MAX_ATTEMPTS=3`, private R2 assets under `workspaces/{workspace_id}/documents/{document_id}/assets/{sha256}.png`.
+- **Next phase:** Phase 7 — Retrieval & Indexing (`models/chunk.py` w/ 512-dim `pgvector`, `retrieval/chunking.py`, `indexing.py`, `hybrid_search.py`, `context_builder.py`).
