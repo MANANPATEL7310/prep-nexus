@@ -14,6 +14,7 @@ from backend.app.core.exceptions import (
 from backend.app.models.document import Document
 from backend.app.providers.storage.r2_client import ObjectStorageClient
 from backend.app.repositories import document_repository as doc_repo
+from backend.app.repositories import job_repository as job_repo
 from backend.app.schemas.document import (
     DownloadUrlResponse,
     ReorderPaperPagesRequest,
@@ -166,6 +167,21 @@ def confirm_upload(
         raise
 
     doc_repo.update_document_status(db, doc, status="uploaded", size_bytes=obj.size_bytes)
+    # Auto-queue ingestion job atomically while preventing duplicate active jobs.
+    existing_job = job_repo.get_active_job_for_document(
+        db, document_id=doc.id, job_type="ingestion"
+    )
+    if existing_job is None:
+        job_repo.create_job(
+            db,
+            workspace_id=doc.workspace_id,
+            owner_id=owner_id,
+            document_id=doc.id,
+            job_type="ingestion",
+            run_vision=settings.ingestion_run_vision,
+            max_attempts=settings.ingestion_max_attempts,
+            checkpoint_json={"completed_stages": []},
+        )
     db.commit()
     db.refresh(doc)
     return doc
