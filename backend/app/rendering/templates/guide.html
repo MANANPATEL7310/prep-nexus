@@ -1,1 +1,52 @@
-<!-- TODO phase 11 — Structure the print layout for the exported PDF. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="print.css" />
+</head>
+<body>
+  <!-- HTML preview template kept for browser previews & future WeasyPrint export.
+       Primary PDF export uses ReportLab Platypus (pdf_renderer.py). -->
+  <section class="cover-page">
+    <p class="eyebrow">PrepNexus Academic Study Guide</p>
+    <h1>{{ title }}</h1>
+    <p class="subtitle">{{ subtitle }}</p>
+    <div class="meta-box">
+      {% for line in metadata_lines %}
+      <p>{{ line }}</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="toc page-break-after">
+    <h2>Table of Contents</h2>
+    <ol>
+      {% for unit_label, topic_title in toc_entries %}
+      <li><strong>{{ unit_label }}</strong> — {{ topic_title }}</li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <main>
+    {% for section in sections %}
+    <article class="topic-section">
+      <p class="unit-kicker">{{ section.unit_name }}</p>
+      <h2>{{ section.topic_name }}</h2>
+      {{ section.html_body }}
+    </article>
+    {% endfor %}
+  </main>
+
+  {% if references %}
+  <section class="references page-break-before">
+    <h2>References</h2>
+    <ol>
+      {% for ref in references %}
+      <li>[Source {{ ref.ref_number }}] {{ ref.citation_label }}</li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+</body>
+</html>

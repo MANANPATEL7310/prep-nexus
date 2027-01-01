@@ -1,1 +1,77 @@
-/* TODO phase 11 — Control margins, page breaks and figure sizes. */
+/* Print layout stylesheet for HTML previews & future WeasyPrint PDF export. */
+@page {
+  size: A4;
+  margin: 18mm 16mm 18mm 16mm;
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-size: 9pt;
+    color: #64748b;
+  }
+}
+
+body {
+  font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.cover-page {
+  padding-top: 28vh;
+  page-break-after: always;
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 9pt;
+  color: #4f46e5;
+  font-weight: 700;
+}
+
+.page-break-after { page-break-after: always; }
+.page-break-before { page-break-before: always; }
+
+.topic-section { margin-bottom: 18pt; }
+.unit-kicker { font-size: 8.5pt; text-transform: uppercase; color: #6366f1; margin-bottom: 2pt; }
+
+figure, table, pre, blockquote {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+figure img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+figcaption { font-size: 8.5pt; color: #475569; text-align: center; margin-top: 4pt; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10pt 0;
+  font-size: 9pt;
+}
+th, td { border: 1px solid #cbd5e1; padding: 5pt 7pt; text-align: left; }
+th { background: #eef2ff; color: #1e1b4b; }
+
+pre {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 8pt;
+  border-radius: 4pt;
+  font-family: "JetBrains Mono", "Courier New", monospace;
+  font-size: 8.5pt;
+  white-space: pre-wrap;
+}
+
+blockquote {
+  border-left: 3pt solid #f59e0b;
+  background: #fffbeb;
+  padding: 6pt 10pt;
+  margin: 8pt 0;
+  color: #78350f;
+}
