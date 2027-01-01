@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     coverage_min_words: int = 60
     topic_norm_use_llm: bool = False
 
+    # Study guide generation (Phase 10)
+    # 'strict' (default) grounds strictly in uploaded material; 'supplemented' reserved for future external sources.
+    generation_grounding_mode: str = "strict"
+    generation_max_sections: int = 60
+    generation_max_tokens_per_guide: int = 120000
+
     @property
     def resolved_modal_text_url(self) -> str:
         return (self.modal_text_url or self.modal_multimodal_url).strip().rstrip("/")

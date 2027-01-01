@@ -3,6 +3,7 @@
 from backend.app.models.chunk import DocumentChunk
 from backend.app.models.document import Document
 from backend.app.models.element import DocumentElement
+from backend.app.models.generation import GuideSection, StudyGuide
 from backend.app.models.job import JobAttempt, ProcessingJob
 from backend.app.models.question import ImportantQuestion, PaperQuestion
 from backend.app.models.topic import Topic, TopicNormalizationDecision, TopicSource
@@ -13,6 +14,7 @@ __all__ = [
     "Document",
     "DocumentChunk",
     "DocumentElement",
+    "GuideSection",
     "ImportantQuestion",
     "JobAttempt",
     "ModelUsage",
@@ -20,6 +22,7 @@ __all__ = [
     "ProcessingJob",
     "Profile",
     "StorageReservation",
+    "StudyGuide",
     "Topic",
     "TopicNormalizationDecision",
     "TopicSource",
