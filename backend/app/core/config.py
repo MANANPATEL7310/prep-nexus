@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     ingestion_max_attempts: int = 3
     ingestion_stale_seconds: int = 600
 
+    # Knowledge & topic coverage (Phase 8)
+    coverage_min_words: int = 60
+    topic_norm_use_llm: bool = False
+
     @property
     def resolved_modal_text_url(self) -> str:
         return (self.modal_text_url or self.modal_multimodal_url).strip().rstrip("/")
