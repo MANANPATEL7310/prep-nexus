@@ -101,9 +101,9 @@ def replace_workspace_topics(
                 workspace_id=workspace_id,
                 owner_id=owner_id,
                 normalized_key=grp.normalized_key,
+                name=grp.canonical_name[:240],
             )
             db.add(topic)
-            db.flush()
 
         topic.name = grp.canonical_name[:240]
         topic.unit_name = grp.unit_name[:240] if grp.unit_name else None
@@ -116,6 +116,7 @@ def replace_workspace_topics(
         topic.visual_count = cov.visual_count
         topic.table_count = cov.table_count
         topic.coverage_reason = cov.reason
+        db.flush()
 
         # Replace topic sources cleanly
         db.execute(delete(TopicSource).where(TopicSource.topic_id == topic.id))
