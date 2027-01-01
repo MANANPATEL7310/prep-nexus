@@ -21,3 +21,13 @@ pytesseract>=0.3.13
 
 # Step 2.6 — DOCX parsing (legacy .ppt / slide rendering uses system LibreOffice `soffice`)
 python-docx>=1.1.0
+
+# Step 3 — FastAPI backend, Supabase PostgreSQL, Alembic & JWKS JWT auth
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+sqlalchemy>=2.0.30
+alembic>=1.13.0
+psycopg[binary]>=3.2.0
+pydantic-settings>=2.4.0
+python-jose[cryptography]>=3.3.0
+httpx>=0.27.0
