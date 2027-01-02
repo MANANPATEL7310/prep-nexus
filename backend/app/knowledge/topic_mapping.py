@@ -94,13 +94,21 @@ def map_topics_to_sources(
     faculty_elements: Sequence[ORMElement],
     faculty_chunks: Sequence[DocumentChunk],
 ) -> list[TopicMappingResult]:
-    """Attach unique faculty elements (for coverage) and chunks (for citations) to each topic."""
+    """Attach unique faculty elements (for coverage) and chunks (for citations) to each topic.
+
+    Prevents mega-topics (e.g., 'Distributed Systems' or 'Communication') from stealing
+    unrelated slides/images via broad body-text substring matching, and guarantees each
+    extracted figure belongs to one primary topic section (no 30x image duplication).
+    """
     section_map = _section_elements_by_heading(faculty_elements)
     elements_by_doc_ir: dict[tuple[str, str], ORMElement] = {
         (el.document_id, el.ir_element_id): el for el in faculty_elements
     }
 
     results: list[TopicMappingResult] = []
+    claimed_asset_keys: set[str] = set()
+    claimed_element_ids: set[tuple[str, str]] = set()
+
     for group in groups:
         all_names = [group.canonical_name, *group.aliases]
         phrases = list(dict.fromkeys(_norm_phrase(n) for n in all_names if _norm_phrase(n)))
@@ -110,6 +118,7 @@ def map_topics_to_sources(
         matched_chunk_map: dict[str, DocumentChunk] = {}
         sources: list[MappedSourceRef] = []
         seen_source_keys: set[tuple[str, str | None, str | None]] = set()
+        has_faculty_heading_provenance = False
 
         def _add_source(ref: MappedSourceRef) -> None:
             skey = (ref.document_id, ref.ir_element_id, ref.chunk_id)
@@ -117,7 +126,8 @@ def map_topics_to_sources(
                 seen_source_keys.add(skey)
                 sources.append(ref)
 
-        # 1. Exact candidate provenance (heading section elements from faculty docs)
+        # 1. Exact candidate provenance (heading section elements strictly owned by this topic)
+        owned_doc_irs: set[tuple[str, str]] = set()
         for cand in group.candidates:
             if cand.from_syllabus:
                 _add_source(
@@ -132,24 +142,43 @@ def map_topics_to_sources(
                     )
                 )
                 continue
+            has_faculty_heading_provenance = True
             if cand.ir_element_id:
                 sec_els = section_map.get((cand.document_id, cand.ir_element_id), [])
                 for el in sec_els:
+                    el_key = (el.document_id, el.ir_element_id)
+                    # Do not steal visuals or prose already exclusively claimed by an earlier owning heading
+                    if el.element_type in ("image", "diagram") and el.asset_key and el.asset_key in claimed_asset_keys:
+                        continue
+                    if el.element_type != "heading" and el_key in claimed_element_ids:
+                        continue
                     matched_el_map[el.id] = el
+                    owned_doc_irs.add(el_key)
+                    claimed_element_ids.add(el_key)
+                    if el.element_type in ("image", "diagram") and el.asset_key:
+                        claimed_asset_keys.add(el.asset_key)
 
-        # 2. Match faculty chunks via heading_path or content phrase/token match
+        # 2. Link chunks carefully:
+        #    - For faculty topics WITH owning headings: attach ONLY chunks sharing owning elements (no stealing!)
+        #    - For syllabus-only topics WITHOUT faculty heading provenance: allow heading_path then content match.
         for chunk in faculty_chunks:
-            hit, score, reason = _matches_name_or_alias(
-                chunk.heading_path or "",
-                phrases,
-                token_sets,
-            )
-            if not hit:
+            chunk_doc_irs = {(chunk.document_id, ir_id) for ir_id in (chunk.element_ids_json or [])}
+            if has_faculty_heading_provenance:
+                if not (chunk_doc_irs & owned_doc_irs):
+                    continue
+                hit, score, reason = True, 1.0, "owning_section"
+            else:
                 hit, score, reason = _matches_name_or_alias(
-                    chunk.search_text,
+                    chunk.heading_path or "",
                     phrases,
                     token_sets,
                 )
+                if not hit and group.from_syllabus:
+                    hit, score, reason = _matches_name_or_alias(
+                        chunk.search_text,
+                        phrases,
+                        token_sets,
+                    )
             if hit:
                 matched_chunk_map[chunk.id] = chunk
                 _add_source(
@@ -164,13 +193,19 @@ def map_topics_to_sources(
                         match_reason=reason,
                     )
                 )
-                # Pull referenced unique elements so coverage word count stays overlap-free
-                for ir_id in (chunk.element_ids_json or []):
-                    el = elements_by_doc_ir.get((chunk.document_id, ir_id))
-                    if el is not None:
+                if not has_faculty_heading_provenance:
+                    for ir_id in (chunk.element_ids_json or []):
+                        el_key = (chunk.document_id, ir_id)
+                        el = elements_by_doc_ir.get(el_key)
+                        if el is None:
+                            continue
+                        if el.element_type in ("image", "diagram") and el.asset_key and el.asset_key in claimed_asset_keys:
+                            continue
                         matched_el_map[el.id] = el
+                        if el.element_type in ("image", "diagram") and el.asset_key:
+                            claimed_asset_keys.add(el.asset_key)
 
-        # 3. Record figure & table source refs explicitly from unique elements
+        # 3. Record figure & table source refs explicitly from unique owned elements
         for el in matched_el_map.values():
             if el.element_type in ("image", "diagram") and el.asset_key:
                 _add_source(

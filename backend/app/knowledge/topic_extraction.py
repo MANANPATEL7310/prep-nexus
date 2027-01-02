@@ -14,6 +14,9 @@ _UNIT_HEADER_RE = re.compile(
 _NOISE_HEADING_RE = re.compile(
     r"^(?:thank\s*you|thanks|questions\??|q\s*&\s*a|references|bibliography|"
     r"table\s+of\s+contents|contents|agenda|outline|summary|conclusion|"
+    r"introduction|intro|overview|recap|review|fact\s*check|goals|"
+    r"the\s+good\s+and\s+the\s+bad|chronology|learning\s+objectives|"
+    r"objectives|welcome|next\s+steps|homework|assignment|"
     r"index|appendix|slide\s*\d+|page\s*\d+|\d+)$",
     re.IGNORECASE,
 )
