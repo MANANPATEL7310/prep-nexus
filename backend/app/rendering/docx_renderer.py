@@ -181,26 +181,28 @@ def render_docx_bytes(assembled: AssembledDocument) -> bytes:
                         row.cells[ci].text = row_vals[ci] if ci < len(row_vals) else ""
                 doc.add_paragraph().paragraph_format.space_after = Pt(3)
 
-        for fig in sec.figures:
-            if fig.png_bytes is not None:
-                p_img = doc.add_paragraph()
-                p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                p_img.paragraph_format.keep_with_next = True
-                width_in = 5.8
-                if fig.width_px and fig.height_px and fig.height_px > fig.width_px:
-                    width_in = min(5.2, 4.0 * (fig.width_px / fig.height_px))
-                p_img.add_run().add_picture(BytesIO(fig.png_bytes), width=Inches(width_in))
-                p_cap = doc.add_paragraph()
-                p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                cr = p_cap.add_run(fig.caption)
-                cr.italic = True
-                cr.font.size = Pt(8.5)
-                cr.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
-            elif fig.fallback_text:
-                p_fb = doc.add_paragraph()
-                fr = p_fb.add_run(fig.fallback_text)
-                fr.italic = True
-                fr.font.size = Pt(9)
+            elif block.kind == "figure":
+                if 1 <= block.figure_index <= len(sec.figures):
+                    fig = sec.figures[block.figure_index - 1]
+                    if fig.png_bytes is not None:
+                        p_img = doc.add_paragraph()
+                        p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                        p_img.paragraph_format.keep_with_next = True
+                        width_in = 5.6
+                        if fig.width_px and fig.height_px and fig.height_px > fig.width_px:
+                            width_in = min(5.0, 3.8 * (fig.width_px / fig.height_px))
+                        p_img.add_run().add_picture(BytesIO(fig.png_bytes), width=Inches(width_in))
+                        p_cap = doc.add_paragraph()
+                        p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                        cr = p_cap.add_run(fig.caption)
+                        cr.italic = True
+                        cr.font.size = Pt(8.5)
+                        cr.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+                    elif fig.fallback_text:
+                        p_fb = doc.add_paragraph()
+                        fr = p_fb.add_run(fig.fallback_text)
+                        fr.italic = True
+                        fr.font.size = Pt(9)
 
     # ── References ──
     if assembled.references:

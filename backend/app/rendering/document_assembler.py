@@ -21,7 +21,7 @@ from backend.app.models.question import ImportantQuestion
 from backend.app.providers.storage.r2_client import ObjectStorageClient
 from backend.app.rendering.diagrams.mermaid_renderer import DiagramRenderer
 
-BlockKind = Literal["heading", "paragraph", "bullet", "callout", "code", "math", "table"]
+BlockKind = Literal["heading", "paragraph", "bullet", "callout", "code", "math", "table", "figure"]
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,7 @@ class ContentBlock:
     language: str = ""
     headers: list[str] = field(default_factory=list)
     rows: list[list[str]] = field(default_factory=list)
+    figure_index: int = 0  # 1-based index into AssembledSection.figures
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,7 @@ class AssembledDocument:
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$")
 _BULLET_RE = re.compile(r"^\s*[-*•]\s+(.+)$")
 _TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$")
+_FIGURE_MARKER_RE = re.compile(r"\[\[FIGURE:(\d+)\]\]", re.IGNORECASE)
 
 
 def _split_table_row(line: str) -> list[str]:
@@ -184,6 +186,30 @@ def parse_markdown_blocks(markdown_text: str) -> list[ContentBlock]:
         if mb:
             _flush_para()
             blocks.append(ContentBlock(kind="bullet", text=mb.group(1).strip()))
+            i += 1
+            continue
+
+        # Standalone inline figure marker [[FIGURE:N]]
+        mf = _FIGURE_MARKER_RE.fullmatch(stripped)
+        if mf:
+            _flush_para()
+            blocks.append(ContentBlock(kind="figure", figure_index=int(mf.group(1))))
+            i += 1
+            continue
+
+        # Paragraph containing embedded [[FIGURE:N]] -> split so text and figure interleave!
+        if _FIGURE_MARKER_RE.search(stripped):
+            _flush_para()
+            cursor = 0
+            for match in _FIGURE_MARKER_RE.finditer(stripped):
+                before = stripped[cursor : match.start()].strip()
+                if before:
+                    blocks.append(ContentBlock(kind="paragraph", text=before))
+                blocks.append(ContentBlock(kind="figure", figure_index=int(match.group(1))))
+                cursor = match.end()
+            after = stripped[cursor:].strip()
+            if after:
+                blocks.append(ContentBlock(kind="paragraph", text=after))
             i += 1
             continue
 
@@ -301,6 +327,23 @@ def assemble_study_guide(
                         )
                     )
 
+        # Interleave inline [[FIGURE:N]] markers cleanly; drop invalid markers and place any unplaced figure once
+        valid_fig_count = len(figures)
+        placed_indices: set[int] = set()
+        interleaved_blocks: list[ContentBlock] = []
+        for blk in blocks:
+            if blk.kind == "figure":
+                if 1 <= blk.figure_index <= valid_fig_count and blk.figure_index not in placed_indices:
+                    placed_indices.add(blk.figure_index)
+                    interleaved_blocks.append(blk)
+                continue
+            interleaved_blocks.append(blk)
+
+        # Append any figure not explicitly placed inline (preserves backward compatibility)
+        for fig_idx in range(1, valid_fig_count + 1):
+            if fig_idx not in placed_indices:
+                interleaved_blocks.append(ContentBlock(kind="figure", figure_index=fig_idx))
+
         assembled_sections.append(
             AssembledSection(
                 section_order=sec.section_order,
@@ -309,7 +352,7 @@ def assemble_study_guide(
                 topic_name=sec.topic_name,
                 coverage_status=sec.coverage_status,
                 section_kind=sec.section_kind,
-                blocks=blocks,
+                blocks=interleaved_blocks,
                 figures=figures,
                 warnings=list(sec.warnings_json or []),
             )

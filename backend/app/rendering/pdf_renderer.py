@@ -255,33 +255,35 @@ def render_pdf_bytes(assembled: AssembledDocument) -> bytes:
         story.append(Paragraph(f"{sec_idx + 1}. {escape(sec.topic_name)}", s_topic))
 
         for block in sec.blocks:
+            if block.kind == "figure":
+                if 1 <= block.figure_index <= len(sec.figures):
+                    fig = sec.figures[block.figure_index - 1]
+                    if fig.png_bytes is not None:
+                        fw, fh = _scale_figure(fig, max_w=doc.width * 0.90, max_h=3.4 * inch)
+                        rl_img = RLImage(BytesIO(fig.png_bytes), width=fw, height=fh)
+                        rl_img.hAlign = "CENTER"
+                        story.append(
+                            KeepTogether([
+                                Spacer(1, 5),
+                                rl_img,
+                                Paragraph(escape(fig.caption), s_caption),
+                            ])
+                        )
+                    elif fig.fallback_text:
+                        fb_tbl = Table([[Paragraph(escape(fig.fallback_text), s_callout)]], colWidths=[doc.width])
+                        fb_tbl.setStyle(
+                            TableStyle([
+                                ("BACKGROUND", (0, 0), (-1, -1), _CODE_BG),
+                                ("BOX", (0, 0), (-1, -1), 0.6, _BORDER),
+                                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                            ])
+                        )
+                        story.append(KeepTogether([Spacer(1, 4), fb_tbl, Spacer(1, 6)]))
+                continue
             _append_block(story, block, doc.width, s_h3, s_body, s_bullet, s_callout, s_code, s_math, s_tbl_hdr, s_tbl_cell)
-
-        for fig in sec.figures:
-            if fig.png_bytes is not None:
-                fw, fh = _scale_figure(fig, max_w=doc.width * 0.92, max_h=3.6 * inch)
-                rl_img = RLImage(BytesIO(fig.png_bytes), width=fw, height=fh)
-                rl_img.hAlign = "CENTER"
-                story.append(
-                    KeepTogether([
-                        Spacer(1, 6),
-                        rl_img,
-                        Paragraph(escape(fig.caption), s_caption),
-                    ])
-                )
-            elif fig.fallback_text:
-                fb_tbl = Table([[Paragraph(escape(fig.fallback_text), s_callout)]], colWidths=[doc.width])
-                fb_tbl.setStyle(
-                    TableStyle([
-                        ("BACKGROUND", (0, 0), (-1, -1), _CODE_BG),
-                        ("BOX", (0, 0), (-1, -1), 0.6, _BORDER),
-                        ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                        ("TOPPADDING", (0, 0), (-1, -1), 6),
-                        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                    ])
-                )
-                story.append(KeepTogether([Spacer(1, 4), fb_tbl, Spacer(1, 6)]))
 
         story.append(Spacer(1, 6))
 
