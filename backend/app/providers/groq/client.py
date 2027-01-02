@@ -95,7 +95,9 @@ class GroqClient:
                 error_code="groq_auth_failed",
             )
         if resp.status_code >= 400:
-            raise ProviderResponseError(f"Groq API returned HTTP {resp.status_code}.")
+            detail = (resp.text or "").strip().replace("\n", " ")[:200]
+            suffix = f" ({detail})" if detail else ""
+            raise ProviderResponseError(f"Groq API returned HTTP {resp.status_code}{suffix}.")
 
         try:
             data = resp.json()

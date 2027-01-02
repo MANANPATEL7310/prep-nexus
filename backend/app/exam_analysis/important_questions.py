@@ -48,7 +48,7 @@ def _llm_practice_question(
         ],
         task_type="practice_question",
         prefer_groq=True,
-        max_tokens=160,
+        max_tokens=512,  # reasoning models like openai/gpt-oss-20b need headroom for final content
         temperature=0.3,
         db=db,
         owner_id=owner_id,
