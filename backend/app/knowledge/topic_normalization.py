@@ -30,8 +30,10 @@ _WORD_NUM_MAP = {
 _FILLER_TOKENS = frozenset({
     "a", "an", "and", "at", "by", "for", "from", "in", "into", "is",
     "of", "on", "or", "overview", "introduction", "intro", "basics",
-    "the", "to", "with", "using", "about",
+    "the", "to", "with", "using", "about", "distributed", "system",
+    "systems", "definition", "techniques", "fundamentals",
 })
+_PREFIX_DASH_RE = re.compile(r"^.{3,35}\s+[–—-]\s+(.{4,})$")
 _QUALIFIER_TOKEN_RE = re.compile(r"(?:ipv[46]|v\d+|\d+|[a-z]+\d+)", re.IGNORECASE)
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9]+")
 
@@ -70,8 +72,21 @@ class NormalizationStats:
     new_decisions: list[CachedDecision] = field(default_factory=list)
 
 
+def _strip_section_prefix(name: str) -> str:
+    """Turn 'Scaling Techniques – Hide Communication Latency' into 'Hide Communication Latency'."""
+    m = _PREFIX_DASH_RE.match(name.strip())
+    if m and len(m.group(1).strip()) >= 5:
+        return m.group(1).strip()
+    return name.strip()
+
+
+_DOMAIN_EQUIV_RE = re.compile(r"\bdistribution\s+transparency\b", re.IGNORECASE)
+
+
 def normalize_tokens(name: str) -> list[str]:
-    raw_tokens = [tok.lower() for tok in _TOKEN_RE.findall(name)]
+    stripped = _strip_section_prefix(name)
+    stripped = _DOMAIN_EQUIV_RE.sub("transparency", stripped)
+    raw_tokens = [tok.lower() for tok in _TOKEN_RE.findall(stripped)]
     out: list[str] = []
     for tok in raw_tokens:
         mapped = _WORD_NUM_MAP.get(tok, tok)
@@ -84,6 +99,9 @@ def normalize_tokens(name: str) -> list[str]:
 def normalize_topic_key(name: str) -> str:
     tokens = normalize_tokens(name)
     if not tokens:
+        fallback = [tok.lower() for tok in _TOKEN_RE.findall(name) if tok.lower() not in ("a", "an", "the", "of", "in")]
+        if fallback:
+            return "-".join(sorted(set(fallback)))[:240]
         return re.sub(r"\s+", "-", name.strip().lower())[:200]
     return "-".join(sorted(set(tokens)))[:240]
 

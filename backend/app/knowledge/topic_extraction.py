@@ -154,8 +154,11 @@ def extract_candidate_topics(
             elements_by_doc.get(doc.id, []),
             key=lambda e: (e.reading_order, e.page_number or 0),
         )
+        # Fallback group label uses the clean lecture filename (avoids 34x 'General' in TOC)
+        stem = re.sub(r"\.[^.]+$", "", doc.filename).replace("_", " ").strip()
+        default_unit_name = stem[:80] if stem else None
         current_unit_num = None
-        current_unit_name = None
+        current_unit_name = default_unit_name
 
         for el in elements:
             if el.element_type != "heading":
