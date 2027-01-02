@@ -2,8 +2,14 @@
 
 Directly callable for offline tests, local worker.py, or future Modal CPU workers.
 Decoupled from PDF/DOCX rendering (Phase 11).
+
+Uses bounded parallel HTTP LLM calls (default max_concurrency=8, matching Modal vLLM's
+max_inputs=8 continuous batching) while keeping all SQLAlchemy DB writes safely on the main thread.
 """
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+import time
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -11,8 +17,11 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
 from backend.app.core.exceptions import AppError, ServiceUnavailableError
 from backend.app.core.logging import get_logger
-from backend.app.generation.concept_generator import generate_concept_section
-from backend.app.generation.content_planner import plan_guide_sections
+from backend.app.generation.concept_generator import (
+    GeneratedSectionContent,
+    generate_concept_section,
+)
+from backend.app.generation.content_planner import PlannedSection, plan_guide_sections
 from backend.app.generation.content_validator import validate_guide
 from backend.app.generation.qa_generator import generate_qa_section
 from backend.app.generation.visual_planner import build_visual_plan
@@ -23,6 +32,8 @@ from backend.app.repositories import generation_repository as gen_repo
 from backend.app.repositories import job_repository as job_repo
 
 logger = get_logger(__name__)
+
+ProgressCallback = Callable[[int, int, str, float, int, bool], None]
 
 
 class TokenBudgetExceededError(AppError):
@@ -42,6 +53,35 @@ def _classify_generation_error(exc: Exception) -> tuple[str, bool]:
     return f"generation_{type(exc).__name__.lower()}", False
 
 
+def _generate_one_section_http(
+    section: PlannedSection,
+    *,
+    mode: str,
+    grounding_mode: str,
+    use_llm: bool,
+    gateway: AIGateway | None,
+) -> tuple[GeneratedSectionContent, float]:
+    """Run one section's LLM call without touching SQLAlchemy (safe inside worker threads)."""
+    t0 = time.perf_counter()
+    if mode == "qa":
+        content = generate_qa_section(
+            section,
+            grounding_mode=grounding_mode,
+            use_llm=use_llm,
+            ai_gateway=gateway,
+            db=None,
+        )
+    else:
+        content = generate_concept_section(
+            section,
+            grounding_mode=grounding_mode,
+            use_llm=use_llm,
+            ai_gateway=gateway,
+            db=None,
+        )
+    return content, time.perf_counter() - t0
+
+
 def run_generation_pipeline(
     db: Session,
     *,
@@ -49,10 +89,15 @@ def run_generation_pipeline(
     job: ProcessingJob | None = None,
     attempt: JobAttempt | None = None,
     ai_gateway: AIGateway | None = None,
+    max_concurrency: int | None = None,
+    on_progress: ProgressCallback | None = None,
     fail_after_section: int | None = None,  # Optional test hook for crash/resume
 ) -> StudyGuide:
-    """Plan, generate section-by-section with caching/checkpoints, validate, and save a StudyGuide."""
+    """Plan, generate section-by-section with bounded batching/caching/checkpoints, validate, and save."""
     settings = get_settings()
+    effective_concurrency = (
+        settings.modal_multimodal_concurrency if max_concurrency is None else max_concurrency
+    )
     try:
         guide.status = "generating"
         db.flush()
@@ -95,9 +140,11 @@ def run_generation_pipeline(
 
         tokens_used = sum(s.tokens_used for s in existing_sections.values())
         generated_rows: list[dict[str, Any]] = []
+        pending_to_generate: list[tuple[int, PlannedSection]] = []
+        done_count = 0
 
+        # Pass 1 (fast, DB main thread): reuse resumed sections & workspace cache hits immediately
         for idx, section in enumerate(planned, start=1):
-            # Resume skip: reuse already persisted section from earlier attempt
             existing_row = existing_sections.get(section.section_order)
             if (
                 existing_row is not None
@@ -112,9 +159,11 @@ def run_generation_pipeline(
                         "visual_plan_json": existing_row.visual_plan_json,
                     }
                 )
+                done_count += 1
+                if on_progress is not None:
+                    on_progress(done_count, len(planned), section.topic_name, 0.0, 0, True)
                 continue
 
-            # Reuse workspace section cache whenever exact mode/grounding/evidence matches
             cached = gen_repo.find_cached_section(
                 db,
                 workspace_id=guide.workspace_id,
@@ -141,36 +190,61 @@ def run_generation_pipeline(
                     cache_hit=True,
                     tokens_used=0,
                 )
+                completed_orders.add(section.section_order)
+                generated_rows.append(
+                    {
+                        "section_order": saved.section_order,
+                        "section_kind": saved.section_kind,
+                        "content_markdown": saved.content_markdown,
+                        "visual_plan_json": saved.visual_plan_json,
+                    }
+                )
+                done_count += 1
+                if on_progress is not None:
+                    on_progress(done_count, len(planned), section.topic_name, 0.0, 0, True)
+                db.commit()
+                continue
+
+            pending_to_generate.append((idx, section))
+
+        # Pass 2: run uncached LLM calls in bounded concurrent batches (matching vLLM max_inputs=8)
+        workers = 1 if (fail_after_section is not None or not guide.use_llm) else max(1, effective_concurrency)
+        for start in range(0, len(pending_to_generate), workers):
+            batch = pending_to_generate[start : start + workers]
+            if guide.use_llm and tokens_used >= guide.token_budget:
+                raise TokenBudgetExceededError(
+                    f"Token budget exceeded ({tokens_used}/{guide.token_budget})."
+                )
+
+            if workers == 1:
+                results = [
+                    _generate_one_section_http(
+                        sec,
+                        mode=guide.mode,
+                        grounding_mode=guide.grounding_mode,
+                        use_llm=guide.use_llm,
+                        gateway=gateway,
+                    )
+                    for _i, sec in batch
+                ]
             else:
-                if guide.use_llm and tokens_used >= guide.token_budget:
-                    raise TokenBudgetExceededError(
-                        f"Token budget exceeded ({tokens_used}/{guide.token_budget})."
-                    )
+                with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+                    futures = [
+                        pool.submit(
+                            _generate_one_section_http,
+                            sec,
+                            mode=guide.mode,
+                            grounding_mode=guide.grounding_mode,
+                            use_llm=guide.use_llm,
+                            gateway=gateway,
+                        )
+                        for _i, sec in batch
+                    ]
+                    results = [f.result() for f in futures]
 
-                visual_items = build_visual_plan(section)
-                visual_dicts = [v.model_dump() for v in visual_items]
-
-                if guide.mode == "qa":
-                    gen_content = generate_qa_section(
-                        section,
-                        grounding_mode=guide.grounding_mode,
-                        use_llm=guide.use_llm,
-                        ai_gateway=gateway,
-                        db=db,
-                        owner_id=guide.owner_id,
-                        workspace_id=guide.workspace_id,
-                    )
-                else:
-                    gen_content = generate_concept_section(
-                        section,
-                        grounding_mode=guide.grounding_mode,
-                        use_llm=guide.use_llm,
-                        ai_gateway=gateway,
-                        db=db,
-                        owner_id=guide.owner_id,
-                        workspace_id=guide.workspace_id,
-                    )
-
+            # Persist each batch atomically on main thread (safe for SQLite & PostgreSQL)
+            for (idx, section), (gen_content, elapsed_s) in zip(batch, results):
+                visual_dicts = [v.model_dump() for v in build_visual_plan(section)]
                 tokens_used += gen_content.tokens_used
                 if guide.use_llm and tokens_used > guide.token_budget:
                     raise TokenBudgetExceededError(
@@ -197,34 +271,46 @@ def run_generation_pipeline(
                     cache_hit=False,
                     tokens_used=gen_content.tokens_used,
                 )
-
-            completed_orders.add(section.section_order)
-            guide.tokens_used = tokens_used
-            generated_rows.append(
-                {
-                    "section_order": saved.section_order,
-                    "section_kind": saved.section_kind,
-                    "content_markdown": saved.content_markdown,
-                    "visual_plan_json": saved.visual_plan_json,
-                }
-            )
-            if job is not None:
-                pct = 10 + int(80 * (idx / len(planned)))
-                job_repo.update_job_progress(
-                    db,
-                    job,
-                    stage="generating",
-                    progress_percent=pct,
-                    checkpoint_patch={
-                        "guide_id": guide.id,
-                        "completed_sections": sorted(completed_orders),
-                        "tokens_used": tokens_used,
-                    },
+                completed_orders.add(section.section_order)
+                guide.tokens_used = tokens_used
+                generated_rows.append(
+                    {
+                        "section_order": saved.section_order,
+                        "section_kind": saved.section_kind,
+                        "content_markdown": saved.content_markdown,
+                        "visual_plan_json": saved.visual_plan_json,
+                    }
                 )
-            db.commit()
+                done_count += 1
+                if on_progress is not None:
+                    on_progress(
+                        done_count,
+                        len(planned),
+                        section.topic_name,
+                        elapsed_s,
+                        gen_content.tokens_used,
+                        False,
+                    )
 
-            if fail_after_section is not None and idx == fail_after_section:
-                raise ServiceUnavailableError(f"Simulated transient failure after section {idx}")
+                if job is not None:
+                    pct = 10 + int(80 * (done_count / len(planned)))
+                    job_repo.update_job_progress(
+                        db,
+                        job,
+                        stage="generating",
+                        progress_percent=pct,
+                        checkpoint_patch={
+                            "guide_id": guide.id,
+                            "completed_sections": sorted(completed_orders),
+                            "tokens_used": tokens_used,
+                        },
+                    )
+                db.commit()
+
+                if fail_after_section is not None and idx == fail_after_section:
+                    raise ServiceUnavailableError(
+                        f"Simulated transient failure after section {idx}"
+                    )
 
         # Final strict validation across the entire guide
         report = validate_guide(
@@ -234,9 +320,7 @@ def run_generation_pipeline(
         )
         guide.validation_report_json = report.to_dict()
         guide.tokens_used = tokens_used
-        if not report.is_valid:
-            guide.status = "completed_with_warnings"
-        elif report.warnings or report.missing_placeholders or report.thin_sections:
+        if not report.is_valid or report.warnings or report.missing_placeholders or report.thin_sections:
             guide.status = "completed_with_warnings"
         else:
             guide.status = "completed"
@@ -269,7 +353,11 @@ def run_generation_pipeline(
         fresh_guide = gen_repo.get_guide_by_id(db, guide.id)
         code, retryable = _classify_generation_error(exc)
         if fresh_guide is not None:
-            fresh_guide.status = "queued" if (retryable and job is not None and job.attempts < job.max_attempts) else "failed"
+            fresh_guide.status = (
+                "queued"
+                if (retryable and job is not None and job.attempts < job.max_attempts)
+                else "failed"
+            )
             fresh_guide.validation_report_json = {
                 "is_valid": False,
                 "errors": [str(exc)],

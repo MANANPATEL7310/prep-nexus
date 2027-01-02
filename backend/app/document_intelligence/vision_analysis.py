@@ -51,6 +51,29 @@ def load_vision_prompt() -> str:
     return _PROMPT_PATH.read_text(encoding="utf-8").strip()
 
 
+def looks_like_decorative_clipart(image_bytes: bytes) -> tuple[bool, str | None]:
+    """Detect transparent slide mascots / ultra-sparse decorative clipart cheaply via Pillow."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+
+        with Image.open(BytesIO(image_bytes)) as img:
+            small = img.convert("RGBA").resize((48, 48))
+            pixels = list(small.get_flattened_data())
+            total = len(pixels)
+            transparent = sum(1 for _r, _g, _b, a in pixels if a < 20)
+            if total and (transparent / total) > 0.55:
+                return True, f"mostly_transparent:{transparent / total:.2f}"
+            # Low-saturation grayscale + high white ratio (classic 3D white mascot / bullet icon)
+            white_or_clear = sum(1 for r, g, b, a in pixels if a < 20 or (r > 240 and g > 240 and b > 240))
+            colored = sum(1 for r, g, b, a in pixels if a >= 40 and (max(r, g, b) - min(r, g, b)) > 25)
+            if total and (white_or_clear / total) > 0.65 and (colored / total) < 0.03:
+                return True, "low_entropy_clipart"
+    except Exception:
+        return False, None
+    return False, None
+
+
 def is_relevant_figure(asset: VisualAsset) -> tuple[bool, str | None]:
     """Heuristic filter to skip decorative icons, spacer lines, and extreme banners."""
     w = asset.width_px
@@ -239,6 +262,14 @@ def analyze_document_figures(
 
         try:
             image_bytes = asset_bytes_loader(asset)
+            is_clipart, clip_reason = looks_like_decorative_clipart(image_bytes)
+            if is_clipart:
+                results[el.id] = VisionResult(
+                    ir_element_id=el.id,
+                    status="skipped_irrelevant",
+                    metadata={"reason": clip_reason or "clipart"},
+                )
+                continue
             prompt = _build_element_context_prompt(
                 base_prompt,
                 el,

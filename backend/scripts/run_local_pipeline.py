@@ -231,39 +231,53 @@ def run_demo(
             )
 
         # 2. Indexing + Topics & Coverage (Phases 7 + 8)
-        kb = build_workspace_knowledge(
-            db,
-            workspace_id=ws_id,
-            owner_id=owner_id,
-            ai_gateway=gateway,  # type: ignore[arg-type]
-            use_llm=False,
-            run_indexing=True,
-        )
-        cs = kb.coverage_summary
-        print(
-            f"[2/5] Knowledge OK      | chunks_embedded={kb.embedded_chunks} "
-            f"topics={cs.total_topics} (COVERED={cs.covered}, THIN={cs.thin}, "
-            f"VISUAL_ONLY={cs.visual_only}, MISSING={cs.missing})"
-        )
-        if cs.total_topics == 0:
-            print("WARN: No heading topics were extracted from this file. Cannot generate guides.")
-            return 1
+        from backend.app.models.chunk import DocumentChunk
+        from backend.app.models.topic import Topic
+
+        existing_chunks = db.query(DocumentChunk).filter_by(workspace_id=ws_id).count()
+        existing_topics = db.query(Topic).filter_by(workspace_id=ws_id).count()
+        if resume and existing_chunks > 0 and existing_topics > 0:
+            print(
+                f"[2/5] Knowledge SKIPPED (--resume reusing {existing_chunks} chunks & {existing_topics} topics!)"
+            )
+        else:
+            kb = build_workspace_knowledge(
+                db,
+                workspace_id=ws_id,
+                owner_id=owner_id,
+                ai_gateway=gateway,  # type: ignore[arg-type]
+                use_llm=False,
+                run_indexing=True,
+            )
+            cs = kb.coverage_summary
+            print(
+                f"[2/5] Knowledge OK      | chunks_embedded={kb.embedded_chunks} "
+                f"topics={cs.total_topics} (COVERED={cs.covered}, THIN={cs.thin}, "
+                f"VISUAL_ONLY={cs.visual_only}, MISSING={cs.missing})"
+            )
+            if cs.total_topics == 0:
+                print("WARN: No heading topics were extracted from this file. Cannot generate guides.")
+                return 1
 
         # 3. Important Questions (Phase 9 — practice questions when no past papers supplied)
-        q_res = run_exam_analysis(
-            db,
-            workspace_id=ws_id,
-            owner_id=owner_id,
-            use_llm=live_ai,
-            max_practice_questions=10,
-            ai_gateway=gateway if live_ai else None,  # type: ignore[arg-type]
-        )
-        print(
-            f"[3/5] Questions OK      | historical={len(q_res.historical_questions)} "
-            f"practice_labeled={len(q_res.practice_questions)}"
-        )
+        _pq_existing, iq_existing = q_repo.list_workspace_questions(db, workspace_id=ws_id)
+        if resume and iq_existing:
+            print(f"[3/5] Questions SKIPPED (--resume reusing {len(iq_existing)} ranked questions!)")
+        else:
+            q_res = run_exam_analysis(
+                db,
+                workspace_id=ws_id,
+                owner_id=owner_id,
+                use_llm=live_ai,
+                max_practice_questions=10,
+                ai_gateway=gateway if live_ai else None,  # type: ignore[arg-type]
+            )
+            print(
+                f"[3/5] Questions OK      | historical={len(q_res.historical_questions)} "
+                f"practice_labeled={len(q_res.practice_questions)}"
+            )
 
-        # 4. Generate BOTH Concept Guide & Q&A Guide (Phase 10)
+        # 4. Generate BOTH Concept Guide & Q&A Guide (Phase 10 — 4-way batched + live progress!)
         for mode in ("concept", "qa"):
             guide = gen_repo.create_study_guide(
                 db,
@@ -275,13 +289,20 @@ def run_demo(
                 grounding_mode="strict",
                 use_llm=live_ai,
                 selected_topic_ids=[],
-                token_budget=120000,
+                token_budget=250000,
             )
             db.commit()
+
+            def _progress(done: int, total: int, topic_name: str, elapsed_s: float, tok: int, cache_hit: bool, _m: str = mode) -> None:
+                tag = "CACHE" if cache_hit else f"{elapsed_s:.1f}s, {tok} tok"
+                print(f"      [{_m.upper():7s}] {done}/{total} | {topic_name[:42]:42s} ({tag})", flush=True)
+
             done_g = run_generation_pipeline(
                 db,
                 guide=guide,
                 ai_gateway=gateway if live_ai else None,  # type: ignore[arg-type]
+                max_concurrency=8,
+                on_progress=_progress,
             )
             secs = gen_repo.list_guide_sections(db, guide_id=done_g.id)
             assembled = assemble_study_guide(
