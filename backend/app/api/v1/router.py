@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from backend.app.api.v1 import (
     auth,
+    chat,
     documents,
     exports,
     generation,
@@ -29,3 +30,4 @@ api_router.include_router(topics.router)
 api_router.include_router(questions.router)
 api_router.include_router(generation.router)
 api_router.include_router(exports.router)
+api_router.include_router(chat.router)
