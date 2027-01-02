@@ -48,7 +48,7 @@ embedding_app = modal.App("prepnexus-embedding")
     min_containers=MIN_CONTAINERS,
     max_containers=MAX_CONTAINERS,
     scaledown_window=SCALEDOWN_WINDOW,
-    timeout=120,
+    timeout=240,
 )
 @modal.concurrent(max_inputs=1)
 class EmbeddingService:
@@ -74,6 +74,7 @@ class EmbeddingService:
             device="cpu",
             truncate_dim=EMBEDDING_DIMENSIONS,
             local_files_only=True,
+            model_kwargs={"dtype": torch.float32},
         )
         self.has_query_prompt = "query" in getattr(self.model, "prompts", {})
         print(

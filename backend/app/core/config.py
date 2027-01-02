@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     modal_multimodal_model: str = "qwen3.5-9b"
     modal_key: str = ""
     modal_secret: str = ""
-    modal_embedding_batch_size: int = 16
+    modal_embedding_batch_size: int = 8
     modal_multimodal_concurrency: int = 8
     modal_max_retries: int = 2
     modal_embed_timeout_seconds: float = 180.0
