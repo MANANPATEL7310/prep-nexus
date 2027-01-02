@@ -205,7 +205,7 @@ def run_demo(
                 owner_id=owner_id,
                 document_id=doc_id,
                 job_type="ingestion",
-                run_vision=bool(live_ai and run_vision),
+                run_vision=live_ai and run_vision,
             )
             db.commit()
 

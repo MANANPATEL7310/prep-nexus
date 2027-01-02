@@ -59,14 +59,24 @@ def looks_like_decorative_clipart(image_bytes: bytes) -> tuple[bool, str | None]
 
         with Image.open(BytesIO(image_bytes)) as img:
             small = img.convert("RGBA").resize((48, 48))
-            pixels = list(small.get_flattened_data())
-            total = len(pixels)
-            transparent = sum(1 for _r, _g, _b, a in pixels if a < 20)
+            raw = small.tobytes()
+            total = len(raw) // 4
+            transparent = 0
+            white_or_clear = 0
+            colored = 0
+            for off in range(0, len(raw), 4):
+                r, g, b, a = raw[off], raw[off + 1], raw[off + 2], raw[off + 3]
+                if a < 20:
+                    transparent += 1
+                    white_or_clear += 1
+                    continue
+                if r > 240 and g > 240 and b > 240:
+                    white_or_clear += 1
+                if a >= 40 and (max(r, g, b) - min(r, g, b)) > 25:
+                    colored += 1
             if total and (transparent / total) > 0.55:
                 return True, f"mostly_transparent:{transparent / total:.2f}"
             # Low-saturation grayscale + high white ratio (classic 3D white mascot / bullet icon)
-            white_or_clear = sum(1 for r, g, b, a in pixels if a < 20 or (r > 240 and g > 240 and b > 240))
-            colored = sum(1 for r, g, b, a in pixels if a >= 40 and (max(r, g, b) - min(r, g, b)) > 25)
             if total and (white_or_clear / total) > 0.65 and (colored / total) < 0.03:
                 return True, "low_entropy_clipart"
     except Exception:
