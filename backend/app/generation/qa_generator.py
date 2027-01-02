@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from backend.app.generation.concept_generator import (
     MISSING_PLACEHOLDER_TEMPLATE,
     GeneratedSectionContent,
+    sanitize_student_markdown,
 )
 from backend.app.generation.content_planner import PlannedSection
 from backend.app.providers.ai_gateway import AIGateway
@@ -124,10 +125,14 @@ def generate_qa_section(
         if section.past_paper_questions
         else "(No uploaded past-paper questions matched this topic — label generated items [Practice Question].)"
     )
+    note_hint = ""
+    if section.coverage_status == "THIN":
+        note_hint = "Note: Source notes are brief; stay strictly grounded in what is provided.\n"
+    elif section.coverage_status == "VISUAL_ONLY":
+        note_hint = "Note: This topic is primarily illustrated by diagrams/figures in the slides.\n"
     user_prompt = (
         f"Topic: {section.topic_name}\n"
-        f"Coverage status: {section.coverage_status}\n"
-        f"Grounding mode: {grounding_mode.upper()}\n\n"
+        f"{note_hint}\n"
         f"Past-paper questions:\n{past_q_block}\n\n"
         f"Evidence:\n{section.evidence_markdown}"
     )
@@ -138,13 +143,13 @@ def generate_qa_section(
         ],
         task_type="guide_qa",
         prefer_groq=False,
-        max_tokens=1600,
+        max_tokens=1050,
         temperature=0.2,
         db=db,
         owner_id=owner_id,
         workspace_id=workspace_id,
     )
-    content = res.content.strip()
+    content = sanitize_student_markdown(res.content)
     if section.coverage_status == "THIN" and "limited" not in content.lower():
         content = (
             "> **Limited source coverage:** Grounded strictly in the limited notes provided.\n\n"

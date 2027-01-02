@@ -17,6 +17,7 @@ from backend.app.models.topic import Topic, TopicSource
 _TABLE_RE = re.compile(r"^\|.+\|\s*$", re.MULTILINE)
 _CODE_RE = re.compile(r"```[\s\S]*?```")
 _MATH_RE = re.compile(r"\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\\[a-zA-Z]+")
+_RAW_PATH_RE = re.compile(r"workspaces/[^\s`)\]]+|R2\s+key(?:\s+path)?\s*:?", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,12 @@ def _format_table(table_json: dict[str, Any] | None) -> str:
     return "\n".join(lines).strip()
 
 
-def _format_element_for_prompt(el: ORMElement) -> str:
+def _format_element_for_prompt(
+    el: ORMElement,
+    *,
+    figure_number: int | None = None,
+    page_prefix: str = "p.",
+) -> str:
     if el.element_type == "table":
         return _format_table(el.table_json) or (el.text or "").strip()
     if el.element_type == "code":
@@ -93,18 +99,26 @@ def _format_element_for_prompt(el: ORMElement) -> str:
         return f"```{lang}\n{raw}\n```"
     if el.element_type in ("image", "diagram"):
         parts: list[str] = []
+        fig_label = f"Figure {figure_number}" if figure_number is not None else "Figure"
+        loc = f" ({page_prefix}{el.page_number})" if el.page_number is not None else ""
         if el.text and el.text.strip():
             parts.append(el.text.strip())
         if el.vision_summary and el.vision_summary.strip():
-            parts.append(f"[Diagram Analysis]\n{el.vision_summary.strip()}")
+            cleaned_vis = _RAW_PATH_RE.sub("", el.vision_summary.strip()).strip()
+            parts.append(f"[{fig_label}{loc} — Diagram Description]\n{cleaned_vis}")
         elif el.asset_key:
-            parts.append(f"[Extracted Visual available at R2 key: {el.asset_key}]")
+            # Never expose internal R2 paths or SHA-256 hashes to the LLM!
+            parts.append(f"[{fig_label}{loc} — Visual diagram from lecture material]")
         return "\n".join(parts).strip()
     return (el.text or "").strip()
 
 
-def _citation_label(filename: str, page_number: int | None) -> str:
-    return f"{filename} · p.{page_number}" if page_number is not None else filename
+def _citation_label(filename: str, page_number: int | None, *, file_type: str = "") -> str:
+    if page_number is None:
+        return filename
+    is_slides = file_type.lower() in ("pptx", "ppt") or filename.lower().endswith((".pptx", ".ppt"))
+    prefix = "Slide " if is_slides else "p."
+    return f"{filename} · {prefix}{page_number}"
 
 
 def _compute_cache_key(
@@ -223,10 +237,25 @@ def plan_guide_sections(
         topic_elements.sort(key=lambda e: (e.document_id, e.page_number or 0, e.reading_order))
 
         md_blocks: list[str] = []
+        figure_num_by_asset: dict[str, int] = {}
         for el in topic_elements:
             if el.element_type in ("header", "footer"):
                 continue
-            text = _format_element_for_prompt(el)
+            doc = docs.get(el.document_id)
+            fname = doc.filename if doc is not None else el.document_id
+            ftype = doc.file_type if doc is not None else ""
+            is_slides = ftype.lower() in ("pptx", "ppt") or fname.lower().endswith((".pptx", ".ppt"))
+            fig_num: int | None = None
+            if el.asset_key:
+                if el.asset_key not in figure_num_by_asset:
+                    figure_num_by_asset[el.asset_key] = len(figure_num_by_asset) + 1
+                fig_num = figure_num_by_asset[el.asset_key]
+
+            text = _format_element_for_prompt(
+                el,
+                figure_number=fig_num,
+                page_prefix="Slide " if is_slides else "p.",
+            )
             if not text and not el.asset_key:
                 continue
 
@@ -238,10 +267,8 @@ def plan_guide_sections(
                     continue
                 claimed_body_hashes.add(bhash)
 
-            doc = docs.get(el.document_id)
-            fname = doc.filename if doc is not None else el.document_id
             src_num = len(evidence_sources) + 1
-            label = _citation_label(fname, el.page_number)
+            label = _citation_label(fname, el.page_number, file_type=ftype)
 
             if el.asset_key and el.asset_key not in seen_assets:
                 seen_assets.add(el.asset_key)

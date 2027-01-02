@@ -65,6 +65,12 @@ def validate_section_content(
             )
         return SectionValidationResult(planned.topic_name, planned.section_order, errors, warnings)
 
+    # Block accidental internal storage path or developer jargon leaks in student prose
+    if re.search(r"\bworkspaces/|R2\s+key|\bVISUAL_ONLY\b", content_markdown, re.IGNORECASE):
+        errors.append(
+            f"Section '{planned.topic_name}' contains internal storage path or system jargon."
+        )
+
     # Verify every inline [Source N] points to an actual evidence source
     max_source_num = len(planned.evidence_sources)
     cited_nums = [int(m.group(1)) for m in _SOURCE_TAG_RE.finditer(content_markdown)]

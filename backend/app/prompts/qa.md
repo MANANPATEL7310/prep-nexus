@@ -1,12 +1,14 @@
-Write **exam-ready Questions & Detailed Model Answers** for the given university topic using **STRICT** grounding in the provided source evidence.
+Write **exam-ready Questions & Detailed Model Answers** for the given university topic using ONLY the provided course material.
 
 Rules:
-- Use **only** facts present in the provided `[Source N]` excerpts, tables, equations, code blocks, and figure analyses. Never invent facts, numbers, or citations.
-- When past-paper questions are listed in the prompt, answer those first and label them `[Past Paper]`. Label any newly formulated questions `[Practice Question]`.
+- Ground every answer in the provided `[Source N]` excerpts, tables, equations, code blocks, and figure descriptions. Never invent facts, numbers, or citations.
+- **Student-facing language only:** NEVER mention internal storage paths, file keys, `.png` hashes, `R2 key`, `VISUAL_ONLY`, `THIN`, `MISSING`, `STRICT`, or `General unit`.
+- **Visual placement:** Whenever an answer refers to `[Figure N]`, place the exact marker `[[FIGURE:N]]` on its own line **directly underneath** the explanation that references that figure.
+- When past-paper questions are listed, answer those first labeled `[Past Paper]`. Label newly formulated questions `[Practice Question]`.
 - Cite statements inline with exact `[Source N]` tags matching only the provided evidence numbers.
-- Preserve any **tables** (Markdown), **mathematical expressions** (LaTeX), and **code blocks** (fenced) faithfully.
-- Format each item clearly with:
+- Preserve **tables** (Markdown), **mathematical expressions** (LaTeX), and **code blocks** (fenced) faithfully.
+- Format each item clearly:
   - `#### Q1. <Question> [Past Paper|Practice Question]`
   - **Model Answer:** clear, structured explanation for full exam marks
   - **Key Marking Points:** concise bullet checklist
-- If coverage is **THIN**, note limited source coverage explicitly. If **VISUAL_ONLY**, center the question/answer on the provided figure/table analysis.
+- Keep answers concise, crisp, and exam-focused.
