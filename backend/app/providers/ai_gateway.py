@@ -4,8 +4,12 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.logging import get_logger
 from backend.app.models.usage import ModelUsage
+from backend.app.providers.gemini.client import GeminiClient, GeminiRateLimitError
 from backend.app.providers.groq.client import GroqClient, GroqRateLimitError
-from backend.app.providers.modal.embedding_client import ModalEmbeddingClient
+from backend.app.providers.modal.embedding_client import (
+    ModalEmbeddingClient,
+    ProviderResponseError,
+)
 from backend.app.providers.modal.text_client import ModalTextClient
 from backend.app.providers.modal.vision_client import (
     DEFAULT_VISION_MAX_TOKENS,
@@ -62,11 +66,13 @@ class AIGateway:
         text_client: ModalTextClient | None = None,
         vision_client: ModalVisionClient | None = None,
         groq_client: GroqClient | None = None,
+        gemini_client: GeminiClient | None = None,
     ) -> None:
         self.embedding = embedding_client or ModalEmbeddingClient()
         self.text = text_client or ModalTextClient()
         self.vision = vision_client or ModalVisionClient(text_client=self.text)
         self.groq = groq_client or GroqClient()
+        self.gemini = gemini_client or GeminiClient()
 
     def embed_texts(
         self,
@@ -106,34 +112,62 @@ class AIGateway:
         owner_id: str | None = None,
         workspace_id: str | None = None,
     ) -> GenerationResult:
-        """Route lightweight requests to Groq when configured; fall back to Modal on 429/outage."""
-        if prefer_groq and self.groq.is_configured and not enable_thinking:
-            try:
-                res = self.groq.generate(
-                    messages,
-                    use_reasoning_model=use_groq_reasoning,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                )
-                _record_usage(
-                    db,
-                    owner_id=owner_id,
-                    workspace_id=workspace_id,
-                    provider=res.provider,
-                    model_name=res.model,
-                    task_type=task_type,
-                    input_tokens=res.input_tokens,
-                    output_tokens=res.output_tokens,
-                    latency_ms=res.latency_ms,
-                    estimated_cost_usd=res.estimated_cost_usd,
-                )
-                return res
-            except (GroqRateLimitError, ServiceUnavailableError) as exc:
-                logger.warning(
-                    "Groq unavailable for task=%s (%s); falling back to Modal Qwen3.5-9B.",
-                    task_type,
-                    exc.error_code,
-                )
+        """Route lightweight requests: Groq -> Gemini Flash -> Modal Qwen3.5-9B."""
+        if prefer_groq and not enable_thinking:
+            if self.groq.is_configured:
+                try:
+                    res = self.groq.generate(
+                        messages,
+                        use_reasoning_model=use_groq_reasoning,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                    )
+                    _record_usage(
+                        db,
+                        owner_id=owner_id,
+                        workspace_id=workspace_id,
+                        provider=res.provider,
+                        model_name=res.model,
+                        task_type=task_type,
+                        input_tokens=res.input_tokens,
+                        output_tokens=res.output_tokens,
+                        latency_ms=res.latency_ms,
+                        estimated_cost_usd=res.estimated_cost_usd,
+                    )
+                    return res
+                except (GroqRateLimitError, ServiceUnavailableError, ProviderResponseError) as exc:
+                    logger.warning(
+                        "Groq unavailable for task=%s (%s); trying Gemini fallback.",
+                        task_type,
+                        exc.error_code,
+                    )
+
+            if self.gemini.is_configured:
+                try:
+                    res = self.gemini.generate(
+                        messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                    )
+                    _record_usage(
+                        db,
+                        owner_id=owner_id,
+                        workspace_id=workspace_id,
+                        provider=res.provider,
+                        model_name=res.model,
+                        task_type=task_type,
+                        input_tokens=res.input_tokens,
+                        output_tokens=res.output_tokens,
+                        latency_ms=res.latency_ms,
+                        estimated_cost_usd=res.estimated_cost_usd,
+                    )
+                    return res
+                except (GeminiRateLimitError, ServiceUnavailableError, ProviderResponseError) as exc:
+                    logger.warning(
+                        "Gemini unavailable for task=%s (%s); falling back to Modal Qwen3.5-9B.",
+                        task_type,
+                        exc.error_code,
+                    )
 
         res = self.text.generate(
             messages,

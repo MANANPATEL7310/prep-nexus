@@ -64,6 +64,15 @@ class Settings(BaseSettings):
     groq_model_reasoning: str = "openai/gpt-oss-120b"
     groq_timeout_seconds: float = 60.0
 
+    # Optional Google Gemini API (fast secondary chat fallback: Groq -> Gemini -> Modal Qwen3.5-9B)
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_timeout_seconds: float = 60.0
+
+    # Cited study-assistant chatbot (Phase 12)
+    chat_max_history_turns: int = 6
+
     # Document ingestion & background jobs (Phase 6)
     ingestion_run_vision: bool = False
     ingestion_max_vision_figures: int = 15
