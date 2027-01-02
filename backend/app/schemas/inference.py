@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 EMBEDDING_DIMENSIONS = 512
 
-ProviderName = Literal["modal", "groq", "nvidia"]
+ProviderName = Literal["modal", "groq", "gemini", "nvidia"]
 EmbeddingInputType = Literal["document", "query"]
 ChatRole = Literal["system", "user", "assistant"]
 
@@ -35,7 +35,7 @@ class ChatMessage(BaseModel):
 
 
 class GenerationResult(BaseModel):
-    """Normalized response returned by Modal text/vision or Groq clients."""
+    """Normalized response returned by Modal text/vision, Groq, or Gemini clients."""
 
     model_config = ConfigDict(extra="forbid")
 

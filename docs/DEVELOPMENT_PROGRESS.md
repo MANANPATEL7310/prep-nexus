@@ -121,8 +121,17 @@ Two Modal models:
 - **Step 11.5:** Offline `tests/test_rendering.py` (diagram validation/cache/fallback, PDF/DOCX exports, R2 keys, isolation `403`, and **25–50 page mixed-content stress render**).
 - **Tests:** `pytest` across all 11 backend test modules → **50/50 passed in `5.50s`**.
 
+## Completed & Unit-Verified — Phase 12: Cited Follow-up Study Assistant Chatbot (2027-01-02, branch `feat/phase-12-chatbot`)
+- **Step 12.1 (`53d0dc5`):** Added optional `GeminiClient` (`providers/gemini/client.py`, OpenAI-compatible `gemini-2.5-flash`), wired **`Groq → Gemini Flash → Modal Qwen3.5-9B`** fallback chain into `AIGateway`, and added `GEMINI_*` + `CHAT_MAX_HISTORY_TURNS=6` to `config.py` and `backend/.env.example`.
+- **Step 12.2 (`43a02f4`):** Added `Conversation` & `Message` models (`models/conversation.py`), Alembic migration `0008_phase12_chat`, `schemas/chat.py`, and `prompts/chat.md`.
+- **Step 12.3 (`ea21979`):** Added `repositories/conversation_repository.py` (indexed `max_turns=6` fetch), `chatbot/query_rewriting.py` (LLM + deterministic fallback), `chatbot/response_generator.py` (missing-evidence refusal, invalid `[Source N]` stripping, student-facing R2/jargon sanitization, `Slide N` labels for PPTX/PPT), and `chatbot/chat_service.py` (auto-title on first message, full persistent history).
+- **Step 12.4 (`5ed9bc9`):** Added owner-isolated `api/v1/chat.py` (`POST/GET /workspaces/{id}/conversations`, `GET/DELETE /conversations/{id}`, `POST /conversations/{id}/messages`) and registered `chat.router` in `api/v1/router.py`.
+- **Step 12.5:** Fixed missing `"gemini"` in `schemas/inference.py` `ProviderName` Literal (caught by fallback unit test), added offline `tests/test_chat.py` (Groq→Gemini→Modal fallback, 6-turn history window, query rewriting, missing-evidence refusal, citation stripping/sanitization, `Slide N` labels, cross-user `403`), and verified migration `0008_phase12_chat` offline SQL.
+- **Tests:** `pytest backend/tests/ -v` → **57/57 passed in `5.62s`**.
+
 ## Remaining / Next
-- Run live `alembic upgrade head` against Supabase if `0007_phase10_generation` is not yet applied (Phase 11 required **no** new DB migration).
+- Run live `alembic upgrade head` against Supabase to apply `0008_phase12_chat` (and `0007_phase10_generation` if not yet applied).
+- Optionally add `GEMINI_API_KEY` (Google AI Studio free tier) to `backend/.env` to enable the middle `Gemini Flash` tier in the `Groq → Gemini → Modal` chat fallback chain.
 - **TODO (Production Deployment) — Modal CPU Worker:** Configure a Modal CPU function (`2` CPU, `2–4 GiB` RAM, `min_containers=0`, with LibreOffice + Tesseract) to run heavy ingestion, generation, and PDF/DOCX rendering off Render's 512 MB RAM backend. Currently running in **local dev** via `backend/scripts/worker.py`.
 - Optional housekeeping: pin exact `MULTIMODAL_MODEL_REVISION` SHA, record final Modal Phase 1B credit delta, rotate previously exposed proxy token if pending, and confirm `MULTIMODAL_SCALEDOWN_WINDOW=360` is live.
-- **Next phase:** Phase 12 — Cited Follow-up Study Assistant Chatbot (`models/conversation.py`, migration `0008`, `chatbot/query_rewriting.py`, `response_generator.py`, `chat_service.py`, `prompts/chat.md`, `api/v1/chat.py`).
+- **Next phase:** Phase 13 — React/Vite Frontend (`frontend/src/...` screens wired to FastAPI + Supabase Google OAuth).

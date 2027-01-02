@@ -36,7 +36,7 @@ Start with phase 1. Every path is relative to PrepNexus. The ZIP contains the fi
 - [x] **Phase 9** — Rank questions with and without past papers.
 - [x] **Phase 10** — Generate a complete guide in both modes.
 - [x] **Phase 11** — Inspect PDF and DOCX exports.
-- [ ] **Phase 12** — Test cited follow-up answers.
+- [x] **Phase 12** — Test cited follow-up answers.
 - [ ] **Phase 13** — Connect React screens to FastAPI.
 - [ ] **Phase 14** — Run end-to-end checks before deployment.
 
@@ -210,6 +210,12 @@ Optional files can wait until a concrete use case arises.
 | File | Phase | Responsibility |
 |---|---|---|
 | `client.py` | opt | Optional client for limited lightweight requests. |
+
+### backend/app/providers/gemini/
+
+| File | Phase | Responsibility |
+|---|---|---|
+| `client.py` | 12 | Optional Gemini Flash OpenAI-compatible fallback client (`Groq -> Gemini -> Modal`). |
 
 ### backend/app/providers/nvidia/
 
